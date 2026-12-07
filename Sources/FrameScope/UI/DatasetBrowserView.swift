@@ -1,0 +1,189 @@
+import SwiftUI
+
+struct DatasetOpenMenu: View {
+    var browser: DatasetBrowser
+    var body: some View {
+        Menu {
+            Button(L10n.string("dataset.open_sequential"), action: browser.openSequential)
+            Button(L10n.string("dataset.open_auto"), action: browser.openAutomatic)
+            Button(L10n.string("dataset.open_manual"), action: browser.openManual)
+            Button(L10n.string("dataset.open_list"), action: browser.openFileList)
+        } label: {
+            Label(L10n.string("dataset.open"), systemImage: "folder.badge.plus")
+        }
+    }
+}
+
+struct DatasetSidebar: View {
+    @Bindable var browser: DatasetBrowser
+    @State private var selection: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(L10n.string("dataset.title")).font(.headline)
+                Spacer()
+                DatasetOpenMenu(browser: browser).menuStyle(.borderlessButton).fixedSize()
+            }
+            .padding(12)
+            Divider()
+            if !browser.isActive {
+                ContentUnavailableView {
+                    Label(L10n.string("dataset.empty_title"), systemImage: "folder")
+                } description: {
+                    Text(L10n.string("dataset.empty_description"))
+                } actions: {
+                    Button(L10n.string("dataset.open_auto"), action: browser.openAutomatic)
+                }
+            } else {
+                sourceSection
+                Divider()
+                settingsSection
+                Divider()
+                TextField(L10n.string("dataset.search"), text: $browser.search)
+                    .textFieldStyle(.roundedBorder).padding(10)
+                if browser.isScanning {
+                    ProgressView(L10n.string("dataset.scanning"))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if browser.samples.isEmpty {
+                    Text(L10n.string("dataset.no_samples"))
+                        .foregroundStyle(.secondary).padding(14)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List(selection: $selection) {
+                        ForEach(browser.filteredSamples) { sample in
+                            HStack(spacing: 6) {
+                                Text(sample.name).lineLimit(1).truncationMode(.middle)
+                                Spacer(minLength: 2)
+                                if !browser.configuration.serial, sample.paths.count < browser.configuration.sources.count {
+                                    Image(systemName: "exclamationmark.triangle")
+                                        .foregroundStyle(.orange)
+                                        .help(L10n.string("dataset.incomplete"))
+                                }
+                            }
+                            .tag(sample.id)
+                            .help(sample.name)
+                        }
+                    }
+                    .listStyle(.sidebar)
+                    .onChange(of: selection) { _, value in
+                        if let value, value != browser.current?.id { browser.select(value) }
+                    }
+                    .onChange(of: browser.current?.id, initial: true) { _, value in selection = value }
+                }
+                if !browser.issues.isEmpty {
+                    DisclosureGroup(L10n.string("dataset.issues", browser.issues.count)) {
+                        ScrollView {
+                            Text(browser.issues.joined(separator: "\n"))
+                                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }.frame(maxHeight: 100)
+                    }.padding(10)
+                }
+                Divider()
+                HStack {
+                    Text(L10n.string("dataset.sample_count", browser.samples.count))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(action: browser.rescan) { Image(systemName: "arrow.clockwise") }
+                        .help(L10n.string("dataset.refresh"))
+                    Button(action: browser.close) { Image(systemName: "xmark") }
+                        .help(L10n.string("dataset.close"))
+                }.buttonStyle(.borderless).padding(10)
+            }
+        }
+        .background(Color(nsColor: .controlBackgroundColor))
+        .frame(minWidth: 230, idealWidth: 250, maxWidth: 300)
+    }
+
+    private var sourceSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(L10n.string("dataset.sources")).font(.subheadline.weight(.semibold))
+                Spacer()
+                Button(action: browser.addSources) { Image(systemName: "plus") }
+                    .help(L10n.string("dataset.add_sources")).disabled(browser.configuration.sources.count >= 6)
+            }
+            ForEach(browser.configuration.sources) { source in
+                HStack(spacing: 6) {
+                    Image(systemName: source.files == nil ? "folder" : "list.bullet")
+                        .foregroundStyle(.secondary)
+                    Text(source.name).lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 0)
+                    Text("\(browser.counts[source.id] ?? 0)")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Menu {
+                        Button(L10n.string("dataset.move_up")) { browser.move(source, offset: -1) }
+                        Button(L10n.string("dataset.move_down")) { browser.move(source, offset: 1) }
+                        if source.files == nil {
+                            Button(L10n.string("dataset.relocate")) { browser.relocate(source) }
+                        }
+                        Button(L10n.string("dataset.remove"), role: .destructive) { browser.remove(source) }
+                    } label: { Image(systemName: "ellipsis") }
+                    .menuStyle(.borderlessButton).fixedSize()
+                }.help(source.path)
+            }
+        }.buttonStyle(.borderless).padding(12)
+    }
+
+    private var settingsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker(L10n.string("dataset.matching"), selection: $browser.configuration.matching) {
+                ForEach(DatasetMatchMode.allCases) { mode in Text(mode.title).tag(mode) }
+            }
+            .disabled(browser.configuration.serial)
+            .onChange(of: browser.configuration.matching) { browser.rescan() }
+            Toggle(L10n.string("dataset.recursive"), isOn: $browser.configuration.recursive)
+                .onChange(of: browser.configuration.recursive) { browser.rescan() }
+            Toggle(L10n.string("dataset.ignore_extension"), isOn: $browser.configuration.ignoreExtension)
+                .onChange(of: browser.configuration.ignoreExtension) { browser.rescan() }
+            Toggle(L10n.string("dataset.serial"), isOn: $browser.configuration.serial)
+                .onChange(of: browser.configuration.serial) { browser.rescan() }
+            Toggle(L10n.string("dataset.preserve_viewport"), isOn: $browser.configuration.preserveViewport)
+        }.font(.caption).toggleStyle(.checkbox).padding(12)
+    }
+}
+
+struct DatasetNavigationBar: View {
+    @Bindable var browser: DatasetBrowser
+    @State private var page = "1"
+    var body: some View {
+        HStack(spacing: 12) {
+            Button { browser.step(-1) } label: { Image(systemName: "chevron.left") }
+                .keyboardShortcut("[", modifiers: .command)
+                .disabled(browser.position == 0)
+                .help(L10n.string("dataset.previous"))
+            Button(action: browser.togglePlayback) {
+                Image(systemName: browser.isPlaying ? "pause.fill" : "play.fill")
+            }.help(L10n.string("dataset.play"))
+            Button { browser.step(1) } label: { Image(systemName: "chevron.right") }
+                .keyboardShortcut("]", modifiers: .command)
+                .disabled(browser.position + 1 >= browser.samples.count)
+                .help(L10n.string("dataset.next"))
+            TextField("", text: $page)
+                .frame(width: 48).multilineTextAlignment(.trailing)
+                .onSubmit {
+                    if let number = Int(page) { browser.go(to: number - 1) }
+                    page = "\(browser.position + 1)"
+                }
+                .accessibilityLabel(L10n.string("dataset.page"))
+            Text("/ \(browser.samples.count)").monospacedDigit().foregroundStyle(.secondary)
+            Slider(value: Binding(get: { Double(browser.position) }, set: { browser.go(to: Int($0.rounded())) }), in: 0...Double(max(1, browser.samples.count - 1)), step: 1)
+                .frame(minWidth: 80, maxWidth: 220)
+                .disabled(browser.samples.count < 2)
+                .accessibilityLabel(L10n.string("dataset.page"))
+            Text(browser.current?.name ?? L10n.string("dataset.no_samples"))
+                .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+            Spacer(minLength: 0)
+            Text(L10n.string("dataset.interval")).foregroundStyle(.secondary)
+            TextField("", value: $browser.configuration.interval, format: .number.precision(.fractionLength(1)))
+                .frame(width: 45).accessibilityLabel(L10n.string("dataset.interval"))
+                .onSubmit { browser.configuration.interval = min(max(browser.configuration.interval, 0.1), 60) }
+            Text("s").foregroundStyle(.secondary)
+        }
+        .font(.callout)
+        .padding(.horizontal, 14).padding(.vertical, 9)
+        .disabled(browser.isScanning || browser.samples.isEmpty)
+        .onChange(of: browser.position, initial: true) { _, value in page = "\(value + 1)" }
+    }
+}
