@@ -33,7 +33,6 @@ struct MagnifierControls: View {
             Toggle(L10n.string("magnifier.showBorder"), isOn: $store.magnifier.showsBorder)
             ColorPicker(L10n.string("magnifier.borderColor"), selection: color(\.borderColor), supportsOpacity: false)
             Toggle(L10n.string("magnifier.showFactor"), isOn: $store.magnifier.showsFactor)
-            Button(L10n.string("magnifier.clear"), action: store.clearMagnifierRegions)
             Text(L10n.string("magnifier.hint")).font(.caption).foregroundStyle(.secondary)
         }.padding(18).frame(width: 300)
     }

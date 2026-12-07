@@ -100,6 +100,15 @@ struct WorkspaceToolbar: View {
             }.buttonStyle(.plain).help(L10n.string("magnifier.title"))
                 .popover(isPresented: $showsMagnifier) { MagnifierControls(store: store) }
 
+            Button(action: store.clearMagnifierRegions) {
+                toolbarLabel("eraser")
+            }
+            .buttonStyle(.plain)
+            .disabled(store.magnifierRegions.isEmpty)
+            .opacity(store.magnifierRegions.isEmpty ? 0.4 : 1)
+            .help(L10n.string("magnifier.clear"))
+            .accessibilityLabel(L10n.string("magnifier.clear"))
+
             Button(action: toggleHighlightRegion) {
                 toolbarLabel(
                     store.highlightRect == nil ? "viewfinder" : "viewfinder.circle.fill",
