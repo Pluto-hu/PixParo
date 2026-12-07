@@ -248,3 +248,60 @@ private func commandWheelEvent() throws -> NSEvent {
     scroll.magnify(at: canvas.convert(CGPoint(x: 160, y: 5), to: root), magnification: -0.1)
     #expect(layoutFactors.count == 2)
 }
+
+
+@Test @MainActor func repeatedWheelInputIsCommittedBeforeViewRefresh() {
+    let store = WorkspaceStore()
+    let canvas = ComparisonCanvasSurface(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+    canvas.image = NSImage(size: CGSize(width: 640, height: 480))
+    canvas.imageSize = CGSize(width: 640, height: 480)
+    let pane = store.panes[0]
+    canvas.onViewportChange = { store.updateViewport(from: pane.id, viewport: $0) }
+    for step in 1...20 {
+        canvas.commandScroll(at: CGPoint(x: 160, y: 120), deltaY: 1, precise: false)
+        // Simulate SwiftUI refreshing the native canvas after each event.
+        canvas.viewport = pane.viewport
+        #expect(abs(canvas.viewport.zoomScale - 0.5 * exp(0.04 * Double(step))) < 0.000001)
+    }
+    for _ in 0..<20 {
+        canvas.magnifyImage(at: CGPoint(x: 160, y: 120), magnification: exp(-0.04) - 1)
+        canvas.viewport = pane.viewport
+    }
+    #expect(canvas.viewport.zoomMode == .fit)
+}
+
+@Test @MainActor func localGeometryReportsNeverBroadcastOrOverwriteNewerZoom() async {
+    let store = WorkspaceStore()
+    let pane = store.panes[0]
+    let peer = store.panes[1]
+    let initial = ViewportState(zoomMode: .manual, zoomScale: 2, normalizedCenter: CGPoint(x: 0.3, y: 0.7))
+    pane.viewport = initial
+    peer.viewport = initial
+    var resolved = initial
+    resolved.normalizedCenter.x = 0.5
+    store.updateViewportGeometry(from: pane.id, previous: initial, resolved: resolved)
+    for _ in 0..<10 { await Task.yield() }
+    #expect(pane.viewport == resolved)
+    #expect(peer.viewport == initial)
+
+    var newer = resolved
+    newer.zoomScale = 3
+    store.updateViewportGeometry(from: pane.id, previous: resolved, resolved: initial)
+    store.updateViewport(from: pane.id, viewport: newer)
+    for _ in 0..<10 { await Task.yield() }
+    #expect(pane.viewport == newer)
+}
+
+@Test @MainActor func canvasGeometryCorrectionDoesNotEmitUserZoom() async {
+    let canvas = ComparisonCanvasSurface(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+    canvas.imageSize = CGSize(width: 640, height: 480)
+    canvas.viewport = ViewportState(zoomMode: .manual, zoomScale: 1, normalizedCenter: CGPoint(x: 0, y: 0))
+    var inputReports = 0
+    var geometryReports = 0
+    canvas.onViewportChange = { _ in inputReports += 1 }
+    canvas.onGeometryChange = { _, _ in geometryReports += 1 }
+    canvas.scheduleGeometryReport()
+    for _ in 0..<10 { await Task.yield() }
+    #expect(geometryReports == 1)
+    #expect(inputReports == 0)
+}

@@ -297,11 +297,19 @@ final class WorkspaceStore {
     }
 
     func updateViewport(from paneID: UUID, viewport: ViewportState) {
+        // Input callbacks run outside SwiftUI layout. Commit synchronously so
+        // the next render cannot replace a newer wheel step with an older one.
+        applyViewportUpdate(from: paneID, viewport: viewport)
+    }
+
+    func updateViewportGeometry(from paneID: UUID, previous: ViewportState, resolved: ViewportState) {
         guard let pane = panes.first(where: { $0.id == paneID }) else { return }
         let token = pane.loadToken
-        publishOnNextMainTurn { [weak self] in
-            guard pane.loadToken == token else { return }
-            self?.applyViewportUpdate(from: paneID, viewport: viewport)
+        publishOnNextMainTurn {
+            // A queued geometry report must never undo a subsequent input or
+            // reset. Each pane resolves its own bounds without broadcasting.
+            guard pane.loadToken == token, pane.viewport == previous else { return }
+            pane.viewport = resolved.clamped()
         }
     }
 

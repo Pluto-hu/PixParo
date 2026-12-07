@@ -22,6 +22,7 @@ struct ImageCanvasView: NSViewRepresentable {
     var magnifierSettings = MagnifierSettings()
     var magnifierRegion: MagnifierRegion?
     var onMagnifierRegionChange: ((CGRect) -> Void)?
+    var onGeometryChange: ((ViewportState, ViewportState) -> Void)?
 
     func makeNSView(context: Context) -> ComparisonCanvasSurface { ComparisonCanvasSurface() }
 
@@ -37,6 +38,7 @@ struct ImageCanvasView: NSViewRepresentable {
         view.cropRectNormalized = cropRectNormalized
         view.allowsCropEditing = allowsCropEditing
         view.locksCropAspect = locksCropAspect
+        view.onGeometryChange = onGeometryChange
         view.onViewportChange = onViewportChange
         view.onSelect = onSelect
         view.onCropRectChange = onCropRectChange
@@ -51,6 +53,7 @@ struct ImageCanvasView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ view: ComparisonCanvasSurface, coordinator: ()) {
+        view.onGeometryChange = nil
         view.onViewportChange = { _ in }
         view.onImageCursorMove = nil
         view.onSelect = {}
@@ -81,6 +84,7 @@ final class ComparisonCanvasSurface: NSView {
     var cropRectNormalized = GeometryAdjustments.defaultCropRect
     var allowsCropEditing = false
     var locksCropAspect = true
+    var onGeometryChange: ((ViewportState, ViewportState) -> Void)?
     var onViewportChange: (ViewportState) -> Void = { _ in }
     var onSelect: () -> Void = {}
     var onCropRectChange: ((CGRect) -> Void)?
@@ -120,8 +124,11 @@ final class ComparisonCanvasSurface: NSView {
             guard self.bounds.width > 0, self.bounds.height > 0 else { return }
             let next = self.resolvedViewport()
             if self.differsMeaningfully(next, self.viewport) {
+                let previous = self.viewport
                 self.viewport = next
-                self.onViewportChange(next)
+                // Geometry is local to this pane. Broadcasting it to linked
+                // panes makes their differing aspect ratios fight over center.
+                self.onGeometryChange?(previous, next)
             }
         }
     }

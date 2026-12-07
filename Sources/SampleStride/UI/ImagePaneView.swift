@@ -39,7 +39,11 @@ struct ImagePaneView: View {
                         allowsMagnifierSelection: store.magnifier.isEnabled,
                         magnifierSettings: store.magnifier.sanitized(),
                         magnifierRegion: store.magnifierRegion(for: pane),
-                        onMagnifierRegionChange: { store.setMagnifierRegion($0, from: pane.id) }
+                        onMagnifierRegionChange: { store.setMagnifierRegion($0, from: pane.id) },
+                        onGeometryChange: { previous, resolved in
+                            guard pane.loadedImage?.url == loadedImage.url else { return }
+                            store.updateViewportGeometry(from: pane.id, previous: previous, resolved: resolved)
+                        }
                     )
                 } else {
                     emptyState
