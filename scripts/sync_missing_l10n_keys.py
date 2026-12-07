@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1] / "Sources" / "FrameScope" / "Resources"
+ROOT = Path(__file__).resolve().parents[1] / "Sources" / "SampleStride" / "Resources"
 LOCALES = ["de", "fr", "zh-Hans", "ja", "es", "it", "ko", "pt"]
 
 

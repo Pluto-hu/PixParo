@@ -1,0 +1,339 @@
+"inspector.title" = "Inspector";
+"inspector.file" = "File";
+"inspector.type" = "Type";
+"inspector.size" = "Size";
+"inspector.disk" = "Disk";
+"inspector.color" = "Color";
+"inspector.profile" = "Profile";
+"inspector.pipeline" = "Pipeline";
+"inspector.pipeline.raw_preview" = "RAW / Preview";
+"inspector.pipeline.standard" = "Standard";
+"inspector.zoom" = "Zoom";
+"inspector.rotation" = "Rotation";
+"inspector.geometry_rotate" = "Fine Rotate";
+"inspector.geometry_flip" = "Flip";
+"inspector.geometry_flip.horizontal" = "Horizontal";
+"inspector.geometry_flip.vertical" = "Vertical";
+"inspector.geometry_flip.both" = "Horizontal + Vertical";
+"inspector.compare_mode" = "Compare Mode";
+"inspector.crop_rect" = "Crop Region";
+"inspector.exif" = "EXIF";
+"top_info.title" = "Top Info Bar";
+"top_info.pane" = "Pane";
+"picker.all" = "All";
+"picker.clear" = "Clear";
+"inspector.empty" = "Select a pane with an image to inspect file details and viewport state.";
+
+"adjustments.title" = "Comparison Adjustments";
+"adjustments.subtitle" = "Applied to every loaded image pane.";
+"adjustments.bypass" = "Bypass All";
+"adjustments.bypass_hold_hint" = "Hold \\ to preview the original image.";
+"adjustments.reset_option_hint" = "Option-click Reset also restores section enable defaults.";
+"adjustments.exposure" = "Exposure";
+"adjustments.brightness" = "Brightness";
+"adjustments.contrast" = "Contrast";
+"adjustments.highlights" = "Highlights";
+"adjustments.shadows" = "Shadows";
+"adjustments.whites" = "Whites";
+"adjustments.blacks" = "Blacks";
+"adjustments.gamma" = "Gamma";
+"adjustments.clarity" = "Clarity";
+"adjustments.texture" = "Texture";
+"adjustments.sharpen_amount" = "Sharpen";
+"adjustments.sharpen_radius" = "Sharpen Radius";
+"adjustments.sharpen_detail" = "Sharpen Detail";
+"adjustments.sharpen_masking" = "Sharpen Masking";
+"adjustments.edge_map_preview" = "Edge Map Preview";
+"adjustments.fine_rotate" = "Fine Rotate";
+"adjustments.flip_horizontal" = "Flip Horizontal";
+"adjustments.flip_vertical" = "Flip Vertical";
+"adjustments.zoom_hint" = "Best judged at 100% zoom.";
+"adjustments.zoom_hint_action" = "Actual Pixels";
+"adjustments.temperature" = "Temperature";
+"adjustments.tint" = "Tint";
+"adjustments.vibrance" = "Vibrance";
+"adjustments.saturation" = "Saturation";
+"adjustments.hue_shift" = "Hue Shift";
+"adjustments.crop_overlay" = "Crop Overlay";
+"adjustments.flat_field" = "Flat Field";
+"adjustments.monochrome" = "Monochrome Compare";
+"adjustments.detail" = "Detail";
+"adjustments.status.neutral" = "Neutral";
+"adjustments.status.active" = "Active";
+"adjustments.status.bypassed" = "Bypassed";
+
+"inspector.badge.active" = "Active";
+"inspector.section.coming_soon" = "%@ controls arrive in a later phase.";
+"inspector.section.histogram" = "Histogram & Readout";
+"inspector.section.light" = "Light";
+"inspector.section.toneCurve" = "Tone Curve";
+"inspector.section.color" = "Color";
+"inspector.section.blackAndWhite" = "Black & White";
+"inspector.section.presence" = "Presence / Detail";
+"inspector.section.noise" = "Noise / Artifact";
+"inspector.section.optics" = "Optics";
+"inspector.section.geometry" = "Geometry";
+"inspector.section.compareMode" = "Compare Modes";
+"inspector.section.metadata" = "Metadata";
+
+"histogram.clip.highlight" = "Highlight Clip";
+"histogram.clip.shadow" = "Shadow Clip";
+"histogram.profile" = "Profile";
+"histogram.sample.label" = "Sample";
+"histogram.display.label" = "Histogram";
+"histogram.display.rgb" = "RGB";
+"histogram.display.luma" = "Luma";
+"histogram.readout.rgb" = "RGB";
+"histogram.readout.luma" = "Luma";
+"histogram.readout.position" = "Position";
+"histogram.readout.empty" = "Move over the active pane to sample pixels.";
+"histogram.sample.1x1" = "1×1";
+"histogram.sample.3x3" = "3×3";
+"histogram.sample.5x5" = "5×5";
+
+"compare.mode.label" = "Mode";
+"compare.mode.normal" = "Normal";
+"compare.mode.lumaOnly" = "Luma Only";
+"compare.mode.clippingOverlay" = "Clipping Overlay";
+"compare.mode.edgeMap" = "Edge Map";
+"compare.mode.noiseEmphasis" = "Noise Emphasis";
+"compare.mode.falseColor" = "False Color";
+"compare.mode.absoluteDifference" = "Absolute Difference";
+"compare.mode.deltaE" = "Delta E Heatmap";
+"compare.mode.blink" = "Blink";
+"compare.mode.wipe" = "Wipe";
+"compare.reference.0" = "Pane 1 (Reference)";
+"compare.reference.1" = "Pane 2 (Reference)";
+"compare.reference.label" = "Reference";
+"compare.wipe_position" = "Wipe Position";
+"compare.wipe_drag_hint" = "Drag the divider over the comparison grid, or use the slider.";
+"compare.analysis_gain" = "Gain";
+"compare.blink_interval" = "Blink Interval";
+
+"light.auto_tone" = "Auto Tone";
+
+"color_mixer.title" = "Color Mixer";
+"color_mixer.reset" = "Reset Mixer";
+"color_mixer.hue" = "Hue";
+"color_mixer.saturation" = "Sat";
+"color_mixer.luminance" = "Lum";
+"color_band.red" = "Red";
+"color_band.orange" = "Orange";
+"color_band.yellow" = "Yellow";
+"color_band.green" = "Green";
+"color_band.aqua" = "Aqua";
+"color_band.blue" = "Blue";
+"color_band.purple" = "Purple";
+"color_band.magenta" = "Magenta";
+
+"bw_mixer.title" = "Luminance Mixer";
+"bw_mixer.reset" = "Reset Mixer";
+
+"adjustments.luminance_nr" = "Luminance NR";
+"adjustments.luminance_detail" = "Luminance Detail";
+"adjustments.luminance_contrast" = "Luminance Contrast";
+"adjustments.color_nr" = "Color NR";
+"adjustments.color_detail" = "Color Detail";
+"adjustments.color_smoothness" = "Color Smoothness";
+"adjustments.defringe_purple" = "Defringe Purple";
+"adjustments.defringe_green" = "Defringe Green";
+"adjustments.noise_emphasis_preview" = "Noise Emphasis Preview";
+"adjustments.lens_profile" = "Lens Profile";
+"adjustments.distortion" = "Distortion";
+"adjustments.vignetting" = "Vignetting";
+"adjustments.chromatic_aberration" = "Chromatic Aberration";
+"optics.no_lens_profile" = "Lens profile controls require lens EXIF metadata.";
+"optics.lens_profile_estimate" = "Applies estimated barrel, vignette, and fringe reduction (manual sliders add on top).";
+"inspector.section.reset_option_hint" = "Option-click section Reset re-enables that section.";
+"optics.flat_field_note" = "Flat-field correction reserved for a future RAW workflow.";
+"optics.flat_field_raw" = "Divides by a blurred illumination estimate (stronger on RAW previews).";
+"optics.flat_field_standard" = "Mild flat-field flattening for sensor vignetting comparison.";
+
+"section.copy" = "Copy section";
+"section.paste" = "Paste section";
+
+"toolbar.save_session" = "Save session";
+"toolbar.open_session" = "Open session";
+"toolbar.export_comparison" = "Export comparison layout";
+"session.default_filename" = "Comparison.samplestride";
+"session.save_panel_message" = "Save this comparison session.";
+"session.open_panel_message" = "Open a saved comparison session.";
+
+"toolbar.session_menu" = "Session: open, save, or recent files";
+"toolbar.clear_recent_sessions" = "Clear Recent Sessions";
+
+"geometry.crop_hint" = "Option-drag on the active pane to set a crop region.";
+"geometry.reset_crop" = "Reset Crop";
+
+"status.section_copied" = "Copied %@ settings.";
+"status.section_pasted" = "Pasted %@ settings.";
+"status.section_paste_failed" = "No section settings found on the clipboard.";
+"status.session_saved" = "Saved session to %@.";
+"status.session_save_failed" = "Could not save session: %@";
+"status.session_loaded" = "Loaded session from %@.";
+"status.session_load_failed" = "Could not load session: %@";
+"status.autosave_restored" = "Restored your last comparison adjustment settings.";
+"status.zoom_hint_noise_detail" = "Noise and detail tools are best judged at 100% zoom — use Actual Pixels in the toolbar.";
+"status.export_no_images" = "Load at least one image before exporting.";
+"status.export_saved" = "Exported comparison to %@.";
+"status.export_failed" = "Could not export the comparison layout.";
+"export.default_filename" = "Comparison.png";
+"export.save_panel_message" = "Export the current comparison grid as PNG or TIFF.";
+
+"histogram.readout.delta_e" = "Delta E";
+"histogram.readout.reference" = "Reference";
+"histogram.readout.active" = "Active";
+
+"color.reset_basic" = "Reset Basic";
+"color.auto_balance" = "Auto Balance";
+
+"toolbar.open_recent_session" = "Open Most Recent Session";
+
+"status.auto_balance_applied" = "Estimated white balance applied from the active pane.";
+"status.auto_balance_failed" = "Could not estimate white balance for the active pane.";
+"status.no_recent_session" = "No recent session file is available.";
+"status.opened_last_session" = "Opened last session: %@.";
+
+"settings.open_last_session" = "Open most recent session on launch";
+"settings.export_labels" = "Include pane labels in exported layouts";
+
+"status.auto_light_applied" = "Estimated exposure and gamma applied from the active pane.";
+"status.auto_light_failed" = "Could not estimate light settings for the active pane.";
+"status.workspace_snapshot_restored" = "Restored the last loaded comparison workspace.";
+"status.copy_path_success" = "Copied file path to the clipboard.";
+"status.copy_path_failed" = "No file path is available to copy.";
+
+"tone_curve.preset.label" = "Curve";
+"tone_curve.channel.label" = "Channel";
+"tone_curve.channel.master" = "Master";
+"tone_curve.channel.red" = "Red";
+"tone_curve.channel.green" = "Green";
+"tone_curve.channel.blue" = "Blue";
+"tone_curve.reset_master" = "Reset Master";
+"tone_curve.reset_rgb" = "Reset RGB";
+"tone_curve.preset.linear" = "Linear";
+"tone_curve.preset.softContrast" = "Soft Contrast";
+"tone_curve.preset.mediumContrast" = "Medium Contrast";
+"tone_curve.preset.strongContrast" = "Strong Contrast";
+"tone_curve.custom_active" = "Custom curve (drag handles)";
+
+"presets.copy" = "Copy";
+"presets.paste" = "Paste";
+"presets.save" = "Save Preset";
+"presets.load_label" = "Load Preset";
+"presets.default" = "Default";
+"presets.delete" = "Delete “%@”";
+"presets.name_placeholder" = "Preset name";
+
+"adjustments.aspect_lock" = "Aspect Lock";
+
+"inspector.path" = "Path";
+"inspector.copy_path" = "Copy";
+
+"status.preset_default_loaded" = "Loaded default comparison adjustments.";
+
+"status.adjustments_copied" = "Copied comparison adjustments.";
+"status.adjustments_pasted" = "Pasted comparison adjustments.";
+"status.adjustments_paste_failed" = "No comparison adjustments found on the clipboard.";
+"status.preset_saved" = "Saved preset “%@”.";
+"status.preset_loaded" = "Loaded preset “%@”.";
+
+"settings.title" = "Advanced Settings";
+"settings.appearance" = "Appearance";
+"settings.language" = "Language";
+"settings.autoupdate" = "Enable automatic update checks";
+"settings.manual_update" = "Manual update";
+"settings.check_updates" = "Check for Updates…";
+"settings.software_version" = "Software Version";
+"settings.footer.available" = "Theme and language changes apply immediately. Language selection is used where localized resources are available.";
+"settings.footer.unavailable" = "Update controls are unavailable because Sparkle is not configured for this build.";
+"settings.version" = "Version %@ (Build %@)";
+"settings.theme.system" = "System";
+"settings.theme.light" = "Light";
+"settings.theme.dark" = "Dark";
+"settings.language.system" = "System";
+"settings.language.english" = "English";
+"settings.language.chinese" = "Chinese";
+"settings.language.french" = "French";
+"settings.language.german" = "German";
+"settings.language.italian" = "Italian";
+"settings.language.japanese" = "Japanese";
+"settings.language.korean" = "Korean";
+"settings.language.portuguese" = "Portuguese";
+"settings.language.spanish" = "Spanish";
+
+"toolbar.open_images" = "Open images";
+"toolbar.linked" = "Linked panes are synced";
+"toolbar.unlinked" = "Panes move independently";
+"toolbar.mark_region" = "Mark synchronized region";
+"toolbar.remove_region" = "Remove synchronized region";
+"toolbar.zoom_out" = "Zoom out";
+"toolbar.zoom_in" = "Zoom in";
+"toolbar.fit_to_window" = "Fit to window";
+"toolbar.actual_pixels" = "Actual pixels";
+"toolbar.rotate_left" = "Rotate left";
+"toolbar.rotate_right" = "Rotate right";
+"toolbar.advanced_settings" = "Advanced settings";
+"toolbar.hide_inspector" = "Hide inspector";
+"toolbar.show_inspector" = "Show inspector";
+
+"error.unreadable_file" = "Could not read %@.";
+"error.no_decoder" = "No available decoder could open %@.";
+"error.quicklook_failed" = "Quick Look could not generate a preview for %@.";
+
+"exif.camera_make" = "Camera Make";
+"exif.camera_model" = "Camera Model";
+"exif.lens" = "Lens";
+"exif.date_original" = "Date Original";
+"exif.camera_mode" = "Camera Mode";
+"exif.exposure" = "Exposure";
+"exif.aperture" = "Aperture";
+"exif.iso" = "ISO";
+"exif.focal_length" = "Focal Length";
+"exif.exposure_bias" = "Exposure Bias";
+"exif.metering" = "Metering";
+"exif.white_balance" = "White Balance";
+"exif.flash" = "Flash";
+"exif.software" = "Software";
+"exif.artist" = "Artist";
+"exif.gps_latitude" = "GPS Latitude";
+"exif.gps_longitude" = "GPS Longitude";
+
+"format.ev" = "%.2f EV";
+"format.percent" = "%d%%";
+"format.degrees" = "%d degrees";
+"format.aperture" = "f/%@";
+"format.focal_length" = "%@ mm";
+"format.bias_ev" = "%@ EV";
+"format.deg" = "%@ deg";
+"format.zero_seconds" = "0 s";
+"format.fraction_seconds" = "1/%d s";
+"format.seconds" = "%@ s";
+"format.iso" = "ISO %@";
+
+"canvas.placeholder" = "Load an image to begin comparing.";
+
+"pane.state.empty" = "Empty";
+"pane.state.loading" = "Loading";
+"pane.state.ready" = "Ready";
+"pane.title" = "Pane %d";
+"pane.empty_description" = "Load a standard image or a RAW file to start comparing.";
+"pane.load_image" = "Load Image";
+
+"common.unknown" = "Unknown";
+"common.not_available" = "n/a";
+"common.reset" = "Reset";
+"common.done" = "Done";
+
+"layout.title" = "%d Up";
+
+"status.open_images" = "Open images to compare 2, 3, 4, or 6 panes.";
+"open_panel.message" = "Choose standard images or RAW files to compare.";
+"status.no_loadable_files" = "No loadable files were selected.";
+"status.loaded_first_n_files" = "Loaded the first %d files for the current %d-pane layout.";
+"status.no_visible_region" = "No visible region is available to highlight yet.";
+"status.captured_region" = "Captured a synchronized highlight region from %@.";
+"status.cleared_region" = "Cleared the synchronized highlight region.";
+"status.loading_file" = "Loading %@...";
+"status.loaded_preview" = "Loaded %@ using a preview pipeline.";
+"status.loaded_file" = "Loaded %@.";

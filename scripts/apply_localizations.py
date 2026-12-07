@@ -13,7 +13,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from l10n_batches import merged_locale_mapping
 
-ROOT = Path(__file__).resolve().parents[1] / "Sources" / "FrameScope" / "Resources"
+ROOT = Path(__file__).resolve().parents[1] / "Sources" / "SampleStride" / "Resources"
 
 TRANSLATIONS: dict[str, dict[str, str]] = {
     "de": {

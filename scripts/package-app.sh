@@ -3,10 +3,10 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ARCHIVE_PATH="${ARCHIVE_PATH:-$ROOT_DIR/.build/archive/FrameScope.xcarchive}"
+ARCHIVE_PATH="${ARCHIVE_PATH:-$ROOT_DIR/.build/archive/SampleStride.xcarchive}"
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-$ROOT_DIR/.build/archive-derived}"
-APP_NAME="${APP_NAME:-FrameScope}"
-APP_VERSION_SOURCE="${APP_VERSION_SOURCE:-$ROOT_DIR/Sources/FrameScope/AppVersion.swift}"
+APP_NAME="${APP_NAME:-SampleStride}"
+APP_VERSION_SOURCE="${APP_VERSION_SOURCE:-$ROOT_DIR/Sources/SampleStride/AppVersion.swift}"
 OUTPUT_DIR="${OUTPUT_DIR:-$ROOT_DIR/dist}"
 SPARKLE_FEED_URL="${SPARKLE_FEED_URL:-}"
 SPARKLE_PUBLIC_ED_KEY="${SPARKLE_PUBLIC_ED_KEY:-}"
@@ -20,10 +20,10 @@ EXECUTABLE_PATH="$ARCHIVE_PATH/Products/usr/local/bin/$APP_NAME"
 RESOURCE_BUNDLE_PATH="$DERIVED_DATA_PATH/Build/Intermediates.noindex/ArchiveIntermediates/$APP_NAME/IntermediateBuildFilesPath/UninstalledProducts/macosx/${APP_NAME}_${APP_NAME}.bundle"
 SPARKLE_XCFRAMEWORK_DIR="$DERIVED_DATA_PATH/SourcePackages/artifacts/sparkle/Sparkle/Sparkle.xcframework"
 PLIST_PATH="$CONTENTS_DIR/Info.plist"
-ICON_SOURCE="$ROOT_DIR/Sources/$APP_NAME/Resources/FrameScopeIcon.png"
-ICON_TARGET="$RESOURCES_DIR/FrameScopeIcon.png"
-ICONSET_DIR="$OUTPUT_DIR/FrameScope.iconset"
-ICNS_PATH="$RESOURCES_DIR/FrameScope.icns"
+ICON_SOURCE="$ROOT_DIR/Sources/$APP_NAME/Resources/SampleStrideIcon.png"
+ICON_TARGET="$RESOURCES_DIR/SampleStrideIcon.png"
+ICONSET_DIR="$OUTPUT_DIR/SampleStride.iconset"
+ICNS_PATH="$RESOURCES_DIR/SampleStride.icns"
 
 fail() {
   printf 'error: %s\n' "$1" >&2
@@ -69,9 +69,9 @@ write_info_plist() {
   <key>CFBundleExecutable</key>
   <string>${APP_NAME}</string>
   <key>CFBundleIconFile</key>
-  <string>FrameScope</string>
+  <string>SampleStride</string>
   <key>CFBundleIdentifier</key>
-  <string>com.framescope.app</string>
+  <string>com.samplestride.app</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleLocalizations</key>

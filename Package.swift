@@ -4,20 +4,20 @@
 import PackageDescription
 
 let package = Package(
-    name: "FrameScope",
+    name: "SampleStride",
     defaultLocalization: "en",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "FrameScope", targets: ["FrameScope"])
+        .executable(name: "SampleStride", targets: ["SampleStride"])
     ],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.9.1")
     ],
     targets: [
         .executableTarget(
-            name: "FrameScope",
+            name: "SampleStride",
             dependencies: [
                 .product(name: "Sparkle", package: "Sparkle")
             ],
@@ -36,13 +36,13 @@ let package = Package(
                     "-Xlinker", "-sectcreate",
                     "-Xlinker", "__TEXT",
                     "-Xlinker", "__info_plist",
-                    "-Xlinker", "Sources/FrameScope/Info.plist",
+                    "-Xlinker", "Sources/SampleStride/Info.plist",
                 ], .when(platforms: [.macOS]))
             ]
         ),
         .testTarget(
-            name: "FrameScopeTests",
-            dependencies: ["FrameScope"]
+            name: "SampleStrideTests",
+            dependencies: ["SampleStride"]
         ),
     ],
     swiftLanguageModes: [.v6]

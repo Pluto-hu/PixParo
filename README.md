@@ -1,10 +1,10 @@
-# FrameScope
+# SampleStride
 
 A native macOS image comparison workspace with synchronized dataset browsing.
 
 [简体中文](README.zh-CN.md)
 
-FrameScope is based on [RawComp](https://github.com/franklioxygen/raw-comp). Its dataset workflow is informed by [MulimgViewer](https://github.com/nachifur/MulimgViewer), implemented in Swift using the existing native rendering stack.
+SampleStride is based on [RawComp](https://github.com/franklioxygen/raw-comp). Its dataset workflow is informed by [MulimgViewer](https://github.com/nachifur/MulimgViewer), implemented in Swift using the existing native rendering stack.
 
 ## Run from source
 
@@ -14,7 +14,7 @@ Requires macOS 14+ and Xcode with Swift 6.1+. Sparkle is the only package depend
 bash scripts/run-debug-app.sh
 ```
 
-Builds and opens `dist/FrameScope-Debug.app`. Alternatively run `swift run FrameScope`. Automatic updates remain disabled until a FrameScope update feed is configured. Build products and `dist/` are ignored by Git.
+Builds and opens `dist/SampleStride-Debug.app`. Alternatively run `swift run SampleStride`. Automatic updates remain disabled until a SampleStride update feed is configured. Build products and `dist/` are ignored by Git.
 
 ## Browse datasets
 
@@ -40,7 +40,7 @@ The bottom bar provides previous/next, sample number, a position slider, and aut
 
 ## Workspaces and comparison
 
-- Save/open `.framescope` workspaces using **⇧⌘S / ⇧⌘O**. Source paths, matching rules, current sample, viewports, adjustments, and layout are retained. Legacy `.rawcomp` and JSON sessions can be opened.
+- Save/open `.samplestride` workspaces using **⇧⌘S / ⇧⌘O**. Source paths, matching rules, current sample, viewports, adjustments, and layout are retained.
 - The last workspace is restored on relaunch. Source images are never modified by browsing.
 - Retains RawComp's linked/free pan and zoom, 100% inspection, rotation, synchronized region highlight, histogram, metadata, pixel inspection, and non-destructive comparison adjustments.
 - Difference, Delta E, blink, and wipe retain the original two-pane limitation. Current-view exports support PNG/TIFF.
@@ -60,4 +60,4 @@ swift test
 python3 scripts/check_l10n.py
 ```
 
-Tests cover dataset matching, natural ordering, missing sources, recursive paths, ambiguous keys, ordered file lists, legacy sessions, workspace persistence, stale scan cancellation, and the existing image pipeline.
+Tests cover dataset matching, natural ordering, missing sources, recursive paths, ambiguous keys, ordered file lists, workspace persistence, stale scan cancellation, and the existing image pipeline.

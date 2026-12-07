@@ -1,4 +1,4 @@
-# FrameScope
+# SampleStride
 
 原生 macOS 图像对比工作台，支持数据集目录同步浏览。
 
@@ -12,7 +12,7 @@
 bash scripts/run-debug-app.sh
 ```
 
-脚本构建并打开 `dist/FrameScope-Debug.app`。也可使用 `swift run FrameScope`。尚未配置 FrameScope 更新源，自动更新暂不启用。
+脚本构建并打开 `dist/SampleStride-Debug.app`。也可使用 `swift run SampleStride`。尚未配置 SampleStride 更新源，自动更新暂不启用。
 
 ## 打开数据集
 
@@ -43,7 +43,7 @@ experiment/
 - 底栏：上一张、下一张、编号跳转、位置滑块、自动播放和秒数间隔（0.1–60 秒）。
 - **⌘[ / ⌘]**：上一个／下一个样本；**Esc**：暂停播放。播放沿最近一次翻页方向进行，到边界停止。
 - **⌥⌘O**：自动发现来源目录。
-- **⇧⌘S / ⇧⌘O**：保存／打开 `.framescope` 工作区，保留目录、匹配规则、浏览位置、视口、调整和布局。仍可打开旧 `.rawcomp` 和 JSON 会话。
+- **⇧⌘S / ⇧⌘O**：保存／打开 `.samplestride` 工作区，保留目录、匹配规则、浏览位置、视口、调整和布局。
 - 重启恢复上次工作区；目录断线时可重新定位。浏览操作不修改原始图片。
 
 保留上游的多图联动缩放与平移、100% 查看、旋转、区域标记、直方图、元数据、像素读取和非破坏性图像调整。差异图、Delta E、闪烁与滑动对比仍限双图模式，当前视口可导出 PNG/TIFF。

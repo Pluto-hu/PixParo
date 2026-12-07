@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build FrameScope and launch as a real .app bundle (fixes missing CFBundleIdentifier in Xcode console).
+# Build SampleStride and launch as a real .app bundle (fixes missing CFBundleIdentifier in Xcode console).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APP_NAME="FrameScope"
+APP_NAME="SampleStride"
 APP="$ROOT/dist/${APP_NAME}-Debug.app"
 BIN="$ROOT/.build/debug/${APP_NAME}"
-PLIST_SRC="$ROOT/Sources/FrameScope/Info.plist"
+PLIST_SRC="$ROOT/Sources/SampleStride/Info.plist"
 
 cd "$ROOT"
 swift build -c debug
@@ -37,5 +37,9 @@ fi
 codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 
-echo "Launching $APP"
-open "$APP" --args "$@"
+if [[ "${SAMPLESTRIDE_BUILD_ONLY:-0}" == "1" ]]; then
+  echo "Built $APP"
+else
+  echo "Launching $APP"
+  open "$APP" --args "$@"
+fi
