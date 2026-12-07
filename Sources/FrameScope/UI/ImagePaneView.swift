@@ -7,12 +7,6 @@ struct ImagePaneView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let sourceName = pane.sourceName {
-                Text(sourceName).font(.callout.weight(.semibold))
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.bar)
-            }
             Group {
                 if let loadedImage = pane.loadedImage {
                     ImageCanvasView(
@@ -32,27 +26,30 @@ struct ImagePaneView: View {
                         onCropRectChange: { rect in
                             store.setCropRectNormalized(rect)
                         },
+                        sizing: store.presentation.sizing,
                         onImageCursorMove: { point in
                             Task { @MainActor in
+                                guard pane.loadedImage?.url == loadedImage.url else { return }
                                 store.updatePixelReadout(normalizedPoint: point, from: pane.id)
                             }
                         }
                     )
-                    .overlay(alignment: .bottomLeading) {
-                        if store.showExifOverlay, let summary = store.exifSummary(for: loadedImage.metadata) {
-                            exifOverlay(summary)
-                        }
-                    }
                 } else {
                     emptyState
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(nsColor: .black))
-            .overlay(alignment: .topLeading) {
-                if store.showTopInfoBar, !store.topInfoLines(for: pane).isEmpty {
-                    topInfoOverlay
-                }
+
+            if store.presentation.showCaptions {
+                Text(pane.title)
+                    .font(Font(store.presentation.captionFont))
+                    .foregroundStyle(Color(red: store.presentation.textColor.red, green: store.presentation.textColor.green, blue: store.presentation.textColor.blue))
+                    .lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: PresentationSettings.captionHeight)
+                    .background(Color.white)
+                    .help(pane.title)
             }
         }
         .background(Color(nsColor: .textBackgroundColor))
@@ -102,53 +99,4 @@ struct ImagePaneView: View {
         .environment(\.colorScheme, .dark)
     }
 
-    private var topInfoOverlay: some View {
-        let lines = store.topInfoLines(for: pane)
-        return VStack(alignment: .leading, spacing: 2) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                Text(line)
-                    .font(index == 0 ? .headline : .caption)
-                    .foregroundStyle(index == 0 ? Color.white : Color.white.opacity(0.78))
-                    .lineLimit(1)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(
-                colors: [
-                    Color.black.opacity(0.72),
-                    Color.black.opacity(0.38),
-                    Color.black.opacity(0.0)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .shadow(color: .black.opacity(0.55), radius: 8, y: 2)
-        )
-    }
-
-    private func exifOverlay(_ text: String) -> some View {
-        Text(text)
-            .font(.caption.monospacedDigit().weight(.semibold))
-            .foregroundStyle(.white)
-            .lineLimit(4)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                LinearGradient(
-                    colors: [
-                        Color.black.opacity(0.72),
-                        Color.black.opacity(0.38),
-                        Color.black.opacity(0.0)
-                    ],
-                    startPoint: .bottom,
-                    endPoint: .top
-                )
-                .shadow(color: .black.opacity(0.55), radius: 8, y: -2)
-            )
-    }
 }

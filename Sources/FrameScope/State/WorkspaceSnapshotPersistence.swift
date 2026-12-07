@@ -4,6 +4,7 @@ struct WorkspaceSnapshot: Codable, Sendable {
     var layout: ComparisonLayout = .two
     var linkMode: LinkMode = .synced
     var dataset: DatasetConfiguration?
+    var presentation: PresentationSettings?
     var panes: [PaneSessionState] = []
 
     var restoredLayout: ComparisonLayout {

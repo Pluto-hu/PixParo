@@ -10,6 +10,53 @@ enum ComparisonExportRenderer {
         let exifSummary: String?
     }
 
+    struct PresentationPane {
+        let title: String
+        let image: CGImage?
+    }
+
+    /// Uses the same geometry and single-line caption band as the live comparison.
+    @MainActor static func renderPresentation(panes: [PresentationPane], geometry: PresentationGeometry, settings: PresentationSettings) -> CGImage? {
+        let size = geometry.canvasSize
+        guard !panes.isEmpty, size.width.isFinite, size.height.isFinite,
+              size.width > 0, size.height > 0, size.width * size.height <= 64_000_000 else { return nil }
+        let settings = settings.sanitized()
+        return renderBitmap(pixelsWide: Int(ceil(size.width)), pixelsHigh: Int(ceil(size.height))) { canvas in
+            NSColor.white.setFill()
+            canvas.fill()
+            for (index, pane) in panes.enumerated() {
+                let x = CGFloat(index % geometry.columns) * (geometry.cellSize.width + geometry.horizontalGap)
+                let top = canvas.height - CGFloat(index / geometry.columns) * (geometry.cellSize.height + geometry.verticalGap)
+                let imageRect = CGRect(x: x, y: top - geometry.imageSize.height, width: geometry.imageSize.width, height: geometry.imageSize.height)
+                NSGraphicsContext.saveGraphicsState()
+                NSBezierPath(rect: imageRect).addClip()
+                NSColor.black.setFill()
+                imageRect.fill()
+                if let image = pane.image {
+                    let sx = imageRect.width / CGFloat(image.width), sy = imageRect.height / CGFloat(image.height)
+                    let scale = settings.sizing == .fill ? max(sx, sy) : min(sx, sy)
+                    let drawSize = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
+                    drawPaneImage(image, in: CGRect(x: imageRect.midX - drawSize.width / 2, y: imageRect.midY - drawSize.height / 2, width: drawSize.width, height: drawSize.height))
+                }
+                NSGraphicsContext.restoreGraphicsState()
+                if geometry.captionHeight > 0 {
+                    let rect = CGRect(x: x, y: imageRect.minY - geometry.captionHeight, width: imageRect.width, height: geometry.captionHeight)
+                    let paragraph = NSMutableParagraphStyle()
+                    paragraph.alignment = .center
+                    paragraph.lineBreakMode = .byTruncatingMiddle
+                    let font = settings.captionFont
+                    let attributes: [NSAttributedString.Key: Any] = [
+                        .font: font,
+                        .foregroundColor: NSColor(srgbRed: settings.textColor.red, green: settings.textColor.green, blue: settings.textColor.blue, alpha: 1),
+                        .paragraphStyle: paragraph
+                    ]
+                    let height = font.ascender - font.descender + font.leading
+                    (pane.title as NSString).draw(in: CGRect(x: rect.minX + 4, y: rect.midY - height / 2, width: max(1, rect.width - 8), height: height), withAttributes: attributes)
+                }
+            }
+        }
+    }
+
     static func renderGrid(
         panes: [Pane],
         columns: Int,

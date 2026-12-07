@@ -3,46 +3,41 @@ import SwiftUI
 struct ComparisonGridView: View {
     var store: WorkspaceStore
 
-    private let paneSpacing: CGFloat = 0
-
     var body: some View {
         GeometryReader { proxy in
-            ZStack {
-                ScrollView {
-                    LazyVGrid(
-                        columns: Array(
-                            repeating: GridItem(.flexible(minimum: 80), spacing: paneSpacing, alignment: .top),
-                            count: min(store.layout.columnCount, max(1, store.visiblePanes.count))
-                        ),
-                        alignment: .center,
-                        spacing: paneSpacing
-                    ) {
-                        ForEach(store.visiblePanes) { pane in
+            let geometry = store.presentationGeometry(viewportWidth: proxy.size.width)
+            let page = min(store.layoutPage, geometry.pageCount - 1)
+            VStack(spacing: 0) {
+                if geometry.pageCount > 1 {
+                    HStack {
+                        Text(L10n.string("dataset.layout.source_page", page + 1, geometry.pageCount))
+                        Spacer()
+                        Button { store.layoutPage = max(0, page - 1) } label: { Image(systemName: "chevron.left") }
+                            .disabled(page == 0)
+                        Button { store.layoutPage = min(geometry.pageCount - 1, page + 1) } label: { Image(systemName: "chevron.right") }
+                            .disabled(page + 1 >= geometry.pageCount)
+                    }.font(.caption).padding(8)
+                }
+                ScrollView([.horizontal, .vertical]) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(geometry.cellSize.width), spacing: geometry.horizontalGap, alignment: .top), count: geometry.columns), alignment: .leading, spacing: geometry.verticalGap) {
+                        ForEach(Array(store.visiblePanes[geometry.range(page: page, paneCount: store.visiblePanes.count)])) { pane in
                             ImagePaneView(store: store, pane: pane)
-                                .frame(
-                                    height: idealPaneHeight(in: proxy.size, layout: store.layout)
-                                )
+                                .frame(width: geometry.cellSize.width, height: geometry.cellSize.height)
                         }
                     }
+                    .frame(width: geometry.canvasSize.width, height: geometry.canvasSize.height, alignment: .topLeading)
+                    .overlay {
+                        if store.isWipeCompareActive, geometry.pageCount == 1 {
+                            WipeDividerOverlay(store: store)
+                                .padding(.bottom, geometry.captionHeight)
+                        }
+                    }
+                    .frame(minWidth: proxy.size.width, minHeight: max(0, proxy.size.height - (geometry.pageCount > 1 ? 32 : 0)), alignment: .topLeading)
                 }
-                .background(Color(nsColor: .controlBackgroundColor))
-
-                if store.isWipeCompareActive {
-                    WipeDividerOverlay(store: store)
-                }
+                .background(Color(nsColor: .windowBackgroundColor))
             }
-            .onAppear {
-                store.updateComparisonCanvasSize(proxy.size)
-            }
-            .onChange(of: proxy.size) { _, newSize in
-                store.updateComparisonCanvasSize(newSize)
-            }
+            .onAppear { store.updateComparisonCanvasSize(proxy.size) }
+            .onChange(of: proxy.size) { _, size in store.updateComparisonCanvasSize(size) }
         }
-    }
-
-    private func idealPaneHeight(in size: CGSize, layout: ComparisonLayout) -> CGFloat {
-        let rowCount = CGFloat((store.visiblePanes.count + min(layout.columnCount, max(1, store.visiblePanes.count)) - 1) / min(layout.columnCount, max(1, store.visiblePanes.count)))
-        let totalSpacing = max(0, rowCount - 1) * paneSpacing
-        return max(260, (size.height - totalSpacing) / rowCount)
     }
 }

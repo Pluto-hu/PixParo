@@ -43,6 +43,14 @@ final class WorkspaceStore {
             scheduleWorkspaceSnapshotSave()
         }
     }
+    var presentation = PresentationSettings.load() {
+        didSet {
+            presentation.save()
+            if presentation.rows != oldValue.rows || presentation.columns != oldValue.columns || presentation.customGrid != oldValue.customGrid { layoutPage = 0 }
+            scheduleWorkspaceSnapshotSave()
+        }
+    }
+    var layoutPage = 0
     var highlightRect: CGRect?
     var showInspector = true
     var selectedTopInfoFieldIDs = TopInfoOverlayPreferences.loadSelectedFieldIDs() {
@@ -253,17 +261,32 @@ final class WorkspaceStore {
     }
 
     func zoomIn() {
+        let scale = effectiveActiveZoomScale()
         mutateActiveViewport { viewport in
             viewport.zoomMode = .manual
-            viewport.zoomScale *= 1.25
+            viewport.zoomScale = scale * 1.25
         }
     }
 
     func zoomOut() {
+        let scale = effectiveActiveZoomScale()
         mutateActiveViewport { viewport in
             viewport.zoomMode = .manual
-            viewport.zoomScale /= 1.25
+            viewport.zoomScale = scale / 1.25
         }
+    }
+
+    private func effectiveActiveZoomScale() -> CGFloat {
+        guard let pane = activePane, let image = displayCGImage(for: pane) else { return 1 }
+        let grid = presentationGeometry(viewportWidth: comparisonCanvasSize.width)
+        return ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: grid.imageSize, viewport: pane.viewport, sizing: presentation.sizing).scale
+    }
+
+    func fitAllImages() {
+        for pane in panes {
+            pane.viewport = ViewportState(rotationQuarterTurns: pane.viewport.rotationQuarterTurns)
+        }
+        scheduleWorkspaceSnapshotSave()
     }
 
     func fitToWindow() {
@@ -746,39 +769,21 @@ final class WorkspaceStore {
     }
 
     func exportComparisonToFile() {
-        var loaded: [ComparisonExportRenderer.Pane] = []
-        for pane in visiblePanes {
-            guard let image = displayCGImage(for: pane) ?? pane.loadedImage?.cgImage else {
-                continue
-            }
-
-            let metadata = pane.loadedImage?.metadata
-            loaded.append(
-                ComparisonExportRenderer.Pane(
-                    title: pane.title,
-                    topInfoLines: topInfoLines(for: pane),
-                    image: ComparisonExportViewportRenderer.renderVisibleImage(image, viewport: pane.viewport) ?? image,
-                    exifSummary: metadata.flatMap { exifSummary(for: $0) }
-                )
-            )
-        }
-
-        guard !loaded.isEmpty else {
+        let geometry = presentationGeometry(viewportWidth: comparisonCanvasSize.width)
+        let displayed = visiblePanes[geometry.range(page: layoutPage, paneCount: visiblePanes.count)]
+        guard displayed.contains(where: { $0.loadedImage != nil }) else {
             statusMessage = L10n.string("status.export_no_images")
             return
         }
-
-        guard
-            let composite = ComparisonExportRenderer.renderGrid(
-                panes: loaded,
-                columns: min(layout.columnCount, max(1, visiblePanes.count)),
-                canvasSize: comparisonCanvasSize,
-                spacing: 0,
-                includeLabels: false,
-                includeTopInfoBar: showTopInfoBar && loaded.contains(where: { !$0.topInfoLines.isEmpty }),
-                includeBottomInfoBar: showExifOverlay
+        let loaded = displayed.map { pane in
+            ComparisonExportRenderer.PresentationPane(
+                title: pane.title,
+                image: (displayCGImage(for: pane) ?? pane.loadedImage?.cgImage).flatMap {
+                    ComparisonExportViewportRenderer.renderVisibleImage($0, viewport: pane.viewport)
+                }
             )
-        else {
+        }
+        guard let composite = ComparisonExportRenderer.renderPresentation(panes: loaded, geometry: geometry, settings: presentation) else {
             statusMessage = L10n.string("status.export_failed")
             return
         }
@@ -1313,6 +1318,7 @@ final class WorkspaceStore {
             inspector: adjustments.inspector,
             opticsByFilePath: opticsByFilePath,
             dataset: savedDatasetConfiguration(),
+            presentation: presentation,
             panes: panes.compactMap { pane in
                 guard let path = pane.loadedImage?.url.path else {
                     return nil
@@ -1330,6 +1336,8 @@ final class WorkspaceStore {
     private func applySessionDocument(_ document: ComparisonSessionDocument) {
         dataset.close()
         layout = document.layout
+        presentation = (document.presentation ?? PresentationSettings()).sanitized()
+        layoutPage = 0
         linkMode = document.linkMode
 
         var next = ComparisonAdjustments()
@@ -1353,7 +1361,8 @@ final class WorkspaceStore {
             pane.viewport = ViewportState()
         }
 
-        if let configuration = document.dataset {
+        if var configuration = document.dataset {
+            if document.presentation == nil { configuration.viewports = Array(repeating: ViewportState(), count: panes.count) }
             for state in document.panes {
                 if let viewport = state.viewport { panes.first(where: { $0.slot == state.slot })?.viewport = viewport }
             }
@@ -1619,7 +1628,7 @@ final class WorkspaceStore {
         }
 
         WorkspaceSnapshotPersistence.save(
-            WorkspaceSnapshot(layout: layout, linkMode: linkMode, dataset: savedDatasetConfiguration(), panes: paneStates)
+            WorkspaceSnapshot(layout: layout, linkMode: linkMode, dataset: savedDatasetConfiguration(), presentation: presentation, panes: paneStates)
         )
     }
 
@@ -1629,9 +1638,12 @@ final class WorkspaceStore {
         }
 
         layout = snapshot.restoredLayout
+        presentation = (snapshot.presentation ?? PresentationSettings()).sanitized()
+        layoutPage = 0
         linkMode = snapshot.linkMode
 
-        if let configuration = snapshot.dataset {
+        if var configuration = snapshot.dataset {
+            if snapshot.presentation == nil { configuration.viewports = Array(repeating: ViewportState(), count: panes.count) }
             for state in snapshot.panes {
                 if let viewport = state.viewport { panes.first(where: { $0.slot == state.slot })?.viewport = viewport }
             }
@@ -1762,4 +1774,21 @@ private struct DatasetImageResult: Sendable {
     let slot: Int
     let image: LoadedImage?
     let error: String?
+}
+
+
+extension WorkspaceStore {
+    func presentationGeometry(viewportWidth: CGFloat) -> PresentationGeometry {
+        let pane = visiblePanes.first(where: { $0.loadedImage != nil })
+        let image = pane?.loadedImage?.cgImage
+        var aspect: CGFloat = image.map { CGFloat($0.width) / CGFloat(max($0.height, 1)) } ?? 4.0 / 3.0
+        if let pane, !pane.viewport.rotationQuarterTurns.isMultiple(of: 2) { aspect = 1 / aspect }
+        return PresentationGeometry(settings: presentation, paneCount: visiblePanes.count, presetColumns: layout.columnCount, viewportWidth: viewportWidth, imageAspect: aspect)
+    }
+
+    func chooseLayout(_ layout: ComparisonLayout) {
+        self.layout = layout
+        presentation.customGrid = false
+        layoutPage = 0
+    }
 }

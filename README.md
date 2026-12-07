@@ -47,6 +47,12 @@ The bottom bar provides previous/next, sample number, a position slider, and aut
 
 This version supports up to six sources. Multi-ROI magnifiers, multi-sample pages, batch exports, videos, and Python algorithm plugins are future work. New dataset controls are localized in English and Simplified Chinese, with English fallback for other languages.
 
+## Image layout and captions
+
+Four toolbar popovers control **Custom layout**, **Image display scale**, **Image spacing**, and **Captions below images**. Custom grids support 1–6 rows and columns; smaller grids use source pages so every source remains accessible. Display scale (25%–300%) sizes the mosaic proportionally; 100% fits its width, while the existing actual-pixels button inspects source pixels. Both scroll directions remain available for larger mosaics.
+
+Image cells follow the reference image aspect ratio. Full-image mode preserves every pixel; fill mode preserves proportions and crops edges when source ratios differ. Titles are centered in a fixed-height single-line band below each image. Font family, size, color (picker or HEX), and long titles cannot change image geometry. Filenames and metadata no longer overlay images. Layout settings persist in workspaces and local preferences; PNG/TIFF exports include the current source page, spacing, and caption styles.
+
 ## Validate
 
 ```bash

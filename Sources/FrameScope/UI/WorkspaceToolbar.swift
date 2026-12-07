@@ -3,8 +3,10 @@ import SwiftUI
 struct WorkspaceToolbar: View {
     var store: WorkspaceStore
     let onOpenAdvancedSettings: () -> Void
-    @State private var showsExifFieldPicker = false
-    @State private var showsTopInfoFieldPicker = false
+    @State private var showsLayout = false
+    @State private var showsScale = false
+    @State private var showsSpacing = false
+    @State private var showsCaption = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -62,13 +64,17 @@ struct WorkspaceToolbar: View {
         HStack(spacing: 2) {
             ForEach(ComparisonLayout.allCases) { layout in
                 Button {
-                    store.layout = layout
+                    store.chooseLayout(layout)
                 } label: {
-                    toolbarLabel(layout.menuIconSystemName, isActive: store.layout == layout)
+                    toolbarLabel(layout.menuIconSystemName, isActive: store.layout == layout && !store.presentation.customGrid)
                 }
                 .buttonStyle(.plain)
                 .help(layout.menuLabel)
             }
+            Button { showsLayout.toggle() } label: {
+                toolbarLabel("rectangle.3.group", isActive: store.presentation.customGrid)
+            }.buttonStyle(.plain).help(L10n.string("dataset.layout.title"))
+                .popover(isPresented: $showsLayout) { PresentationControls(store: store, section: .layout) }
         }
     }
 
@@ -91,32 +97,24 @@ struct WorkspaceToolbar: View {
             .opacity(highlightDisabled ? 0.4 : 1)
             .help(store.highlightRect == nil ? L10n.string("toolbar.mark_region") : L10n.string("toolbar.remove_region"))
 
-            Button {
-                showsExifFieldPicker.toggle()
-            } label: {
-                toolbarLabel("info.circle", isActive: store.showExifOverlay)
-            }
-            .buttonStyle(.plain)
-            .help(L10n.string("inspector.exif"))
-            .popover(isPresented: $showsExifFieldPicker, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
-                ExifFieldPickerPopover(store: store)
-            }
-
-            Button {
-                showsTopInfoFieldPicker.toggle()
-            } label: {
-                toolbarLabel("rectangle.tophalf.inset.filled", isActive: store.showTopInfoBar)
-            }
-            .buttonStyle(.plain)
-            .help(L10n.string("top_info.title"))
-            .popover(isPresented: $showsTopInfoFieldPicker, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
-                TopInfoFieldPickerPopover(store: store)
-            }
+            Button { showsSpacing.toggle() } label: {
+                toolbarLabel("arrow.left.and.right")
+            }.buttonStyle(.plain).help(L10n.string("dataset.layout.spacing"))
+                .popover(isPresented: $showsSpacing) { PresentationControls(store: store, section: .spacing) }
+            Button { showsCaption.toggle() } label: {
+                toolbarLabel("textformat")
+            }.buttonStyle(.plain).help(L10n.string("dataset.layout.captions"))
+                .popover(isPresented: $showsCaption) { PresentationControls(store: store, section: .caption) }
         }
     }
 
     private var zoomGroup: some View {
         HStack(spacing: 2) {
+            Button { showsScale.toggle() } label: {
+                toolbarLabel("slider.horizontal.3")
+            }.buttonStyle(.plain).help(L10n.string("dataset.layout.scale"))
+                .popover(isPresented: $showsScale) { PresentationControls(store: store, section: .scale) }
+
             Button(action: store.zoomOut) {
                 toolbarLabel("minus.magnifyingglass")
             }

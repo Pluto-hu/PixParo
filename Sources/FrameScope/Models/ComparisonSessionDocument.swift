@@ -16,6 +16,7 @@ struct ComparisonSessionDocument: Codable, Sendable {
     var inspector: InspectorPresentationState?
     var opticsByFilePath: [String: OpticsAdjustments] = [:]
     var dataset: DatasetConfiguration?
+    var presentation: PresentationSettings?
     var panes: [PaneSessionState] = []
 
     /// Applies forward migrations for older session documents.

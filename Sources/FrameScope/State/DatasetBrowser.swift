@@ -109,6 +109,7 @@ final class DatasetBrowser {
             errorMessage = L10n.string("dataset.invalid_workspace"); return
         }
         configuration = config
+        configuration.viewports = config.viewports ?? Array(repeating: ViewportState(), count: 6)
         configuration.interval = min(max(config.interval.isFinite ? config.interval : 1, 0.1), 60)
         search = ""
         showSidebar = true
