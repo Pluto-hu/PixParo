@@ -51,21 +51,100 @@ final class WorkspaceStore {
             scheduleWorkspaceSnapshotSave()
         }
     }
-    var magnifier = MagnifierSettings.load() { didSet { magnifier.save() } }
-    private(set) var magnifierRegions: [UUID: CGRect] = [:]
+    var magnifier = MagnifierSettings.load() {
+        didSet {
+            if oldValue.placement != magnifier.placement {
+                for pane in Array(magnifierRegions.keys) {
+                    for index in magnifierRegions[pane]!.indices { magnifierRegions[pane]![index].previewOrigin = nil }
+                }
+            }
+            if oldValue.multipleRegions && !magnifier.multipleRegions {
+                for (pane, regions) in magnifierRegions {
+                    let keep = regions.first(where: { $0.id == selectedMagnifierRegionID }) ?? regions.last
+                    magnifierRegions[pane] = keep.map { [$0] } ?? []
+                }
+                if selectedMagnifierRegion == nil { selectMagnifierRegion(nil) }
+            }
+            magnifier.save()
+        }
+    }
+    private(set) var magnifierRegions: [UUID: [MagnifierRegion]] = [:]
+    private(set) var selectedMagnifierRegionID: UUID?
+    private var selectedMagnifierPaneID: UUID?
+
+    var selectedMagnifierRegion: MagnifierRegion? {
+        guard let pane = panes.first(where: { $0.id == selectedMagnifierPaneID }) else { return nil }
+        return magnifierRegions(for: pane).first(where: { $0.id == selectedMagnifierRegionID })
+    }
+
+    func selectMagnifierRegion(_ id: UUID?, from paneID: UUID? = nil) {
+        selectedMagnifierRegionID = id
+        selectedMagnifierPaneID = id == nil ? nil : paneID
+    }
 
     func setMagnifierRegion(_ rect: CGRect, from paneID: UUID) {
         guard rect.width > 0, rect.height > 0, panes.contains(where: { $0.id == paneID && $0.loadedImage != nil }) else { return }
+        let number = (magnifierRegions.values.flatMap { $0 }.map(\.number).max() ?? 0) + 1
+        let region = MagnifierRegion(rect: rect.clampedUnit(), settings: magnifier.sanitized(), number: magnifier.multipleRegions ? number : 1)
         let targets = linkMode == .synced ? visiblePanes.filter { $0.loadedImage != nil }.map(\.id) : [paneID]
-        for id in targets { magnifierRegions[id] = rect.clampedUnit() }
+        for id in targets {
+            if magnifier.multipleRegions { magnifierRegions[id, default: []].append(region) }
+            else { magnifierRegions[id] = [region] }
+        }
+        selectMagnifierRegion(region.id, from: paneID)
     }
 
-    func magnifierRegion(for pane: ImagePaneState) -> MagnifierRegion? {
-        guard magnifier.isEnabled, pane.loadedImage != nil, let rect = magnifierRegions[pane.id] else { return nil }
-        return MagnifierRegion(rect: rect, settings: magnifier.sanitized())
+    func magnifierRegions(for pane: ImagePaneState) -> [MagnifierRegion] {
+        guard pane.loadedImage != nil else { return [] }
+        return (magnifierRegions[pane.id] ?? []).map { region in
+            var spec = region
+            if !spec.hasCustomStyle {
+                spec.settings = magnifier.sanitized()
+                if magnifier.multipleRegions {
+                    spec.settings.sourceColor = MagnifierGeometry.automaticColor(number: spec.number)
+                    spec.settings.borderColor = spec.settings.sourceColor
+                }
+            }
+            spec.settings.multipleRegions = magnifier.multipleRegions
+            spec.settings.placement = magnifier.placement
+            return spec
+        }
     }
 
-    func clearMagnifierRegions() { magnifierRegions.removeAll() }
+    private func editMagnifier(_ id: UUID, from paneID: UUID, _ edit: (inout MagnifierRegion) -> Void) {
+        let targets = linkMode == .synced ? Array(magnifierRegions.keys) : [paneID]
+        for target in targets {
+            guard let index = magnifierRegions[target]?.firstIndex(where: { $0.id == id }) else { continue }
+            edit(&magnifierRegions[target]![index])
+        }
+    }
+
+    func updateMagnifierRect(_ id: UUID, from paneID: UUID, rect: CGRect) {
+        guard rect.width > 0, rect.height > 0 else { return }
+        editMagnifier(id, from: paneID) { $0.rect = rect.clampedUnit() }
+    }
+
+    func moveMagnifierPreview(_ id: UUID, from paneID: UUID, origin: CGPoint) {
+        editMagnifier(id, from: paneID) { $0.previewOrigin = CGPoint(x: min(max(origin.x, 0), 1), y: min(max(origin.y, 0), 1)) }
+    }
+
+    var editingMagnifierSettings: MagnifierSettings { selectedMagnifierRegion?.settings ?? magnifier }
+    func setEditingMagnifierSettings(_ settings: MagnifierSettings) {
+        guard let id = selectedMagnifierRegionID, let paneID = selectedMagnifierPaneID, selectedMagnifierRegion != nil else { magnifier = settings; return }
+        editMagnifier(id, from: paneID) { $0.settings = settings.sanitized(); $0.hasCustomStyle = true }
+    }
+
+    func deleteSelectedMagnifierRegion() {
+        guard let id = selectedMagnifierRegionID, let paneID = selectedMagnifierPaneID else { return }
+        let targets = linkMode == .synced ? Array(magnifierRegions.keys) : [paneID]
+        for target in targets {
+            magnifierRegions[target]?.removeAll { $0.id == id }
+            if magnifierRegions[target]?.isEmpty == true { magnifierRegions.removeValue(forKey: target) }
+        }
+        selectMagnifierRegion(nil)
+    }
+
+    func clearMagnifierRegions() { magnifierRegions.removeAll(); selectMagnifierRegion(nil) }
 
     var layoutPage = 0 {
         didSet { if layoutPage != oldValue { clearSelection() } }
@@ -326,7 +405,7 @@ final class WorkspaceStore {
 
     func resetImageZoom() { fitAllImages() }
 
-    func clearSelection() { selectedPaneIDs.removeAll() }
+    func clearSelection() { selectedPaneIDs.removeAll(); selectMagnifierRegion(nil) }
 
     func handleCanvasClick(at point: CGPoint, toggling: Bool = false) {
         let grid = presentationGeometry(viewportWidth: comparisonCanvasSize.width)
@@ -884,7 +963,7 @@ final class WorkspaceStore {
         let displayed = visiblePanes[grid.range(page: layoutPage, paneCount: visiblePanes.count)]
         let values = displayed.enumerated().map { index, pane in
             SVGComparisonExporter.Pane(id: pane.id, index: index, title: pane.title,
-                image: displayCGImage(for: pane) ?? pane.loadedImage?.cgImage, viewport: pane.viewport, magnifier: magnifierRegion(for: pane))
+                image: displayCGImage(for: pane) ?? pane.loadedImage?.cgImage, viewport: pane.viewport, magnifiers: magnifierRegions(for: pane))
         }
         guard let svg = SVGComparisonExporter.export(panes: values, geometry: grid, settings: presentation,
                 selectedIDs: selectedOnly ? selectedPaneIDs : nil) else {
@@ -913,7 +992,7 @@ final class WorkspaceStore {
             ComparisonExportRenderer.PresentationPane(
                 title: pane.title,
                 image: displayCGImage(for: pane) ?? pane.loadedImage?.cgImage,
-                viewport: pane.viewport, magnifier: magnifierRegion(for: pane)
+                viewport: pane.viewport, magnifiers: magnifierRegions(for: pane)
             )
         }
         guard let composite = ComparisonExportRenderer.renderPresentation(panes: loaded, geometry: geometry, settings: presentation) else {
@@ -1165,6 +1244,7 @@ final class WorkspaceStore {
         let loadToken = pane.loadToken
         pane.adjustmentRevision += 1
         magnifierRegions.removeValue(forKey: pane.id)
+        if selectedMagnifierPaneID == pane.id { selectMagnifierRegion(nil) }
         activePaneID = pane.id
         selectedPaneIDs = [pane.id]
 
@@ -1971,14 +2051,13 @@ extension WorkspaceStore {
         var aspect: CGFloat = image.map { CGFloat($0.width) / CGFloat(max($0.height, 1)) } ?? 4.0 / 3.0
         if let pane, !pane.viewport.rotationQuarterTurns.isMultiple(of: 2) { aspect = 1 / aspect }
         let base = PresentationGeometry(settings: presentation, paneCount: visiblePanes.count, presetColumns: layout.columnCount, viewportWidth: viewportWidth, imageAspect: aspect)
-        guard magnifier.isEnabled, magnifier.placement == .below else { return base }
+        guard magnifier.placement == .below else { return base }
         let range = base.range(page: layoutPage, paneCount: visiblePanes.count)
         let height = visiblePanes[range].compactMap { pane -> CGFloat? in
-            guard let image = displayCGImage(for: pane), let spec = magnifierRegion(for: pane),
-                  let crop = MagnifierGeometry.rotatedCropSize(imageSize: CGSize(width: image.width, height: image.height), region: spec.rect, rotation: pane.viewport.rotationQuarterTurns) else { return nil }
+            guard let image = displayCGImage(for: pane) else { return nil }
             let view = ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: base.imageSize, viewport: pane.viewport, sizing: presentation.sizing)
-            let visible = view.imageRect.intersection(CGRect(origin: .zero, size: base.imageSize))
-            return MagnifierGeometry.previewFrame(imageSize: base.imageSize, cropSize: crop, mainScale: view.scale, settings: spec.settings, visibleImageRect: visible).height + 8
+            let frames = MagnifierGeometry.frames(regions: magnifierRegions(for: pane), viewport: view)
+            return frames.last.map { $0.maxY - base.imageSize.height }
         }.max() ?? 0
         return PresentationGeometry(settings: presentation, paneCount: visiblePanes.count, presetColumns: layout.columnCount, viewportWidth: viewportWidth, imageAspect: aspect, magnifierHeight: height)
     }

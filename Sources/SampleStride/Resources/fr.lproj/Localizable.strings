@@ -357,3 +357,13 @@
 "magnifier.showBorder" = "Afficher le cadre agrandi";
 
 "magnifier.showFactor" = "Afficher le grossissement";
+
+// Multiple magnifier regions
+"magnifier.mode" = "Mode de sélection";
+"magnifier.single" = "Une zone";
+"magnifier.multiple" = "Plusieurs zones";
+"magnifier.current" = "Zone %d";
+"magnifier.defaults" = "Réglages des nouvelles zones";
+"magnifier.delete" = "Supprimer la zone sélectionnée";
+"magnifier.multiHint" = "Glissez pour sélectionner. Déplacez un cadre existant ou redimensionnez-le par ses coins. Échap quitte la sélection ; Suppr efface la zone choisie.";
+"magnifier.singleHint" = "Glissez pour remplacer la zone. Option-glisser déplace l’aperçu. Les coins ajustent la taille ; Échap quitte la sélection.";

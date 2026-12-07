@@ -100,6 +100,13 @@ struct WorkspaceToolbar: View {
             }.buttonStyle(.plain).help(L10n.string("magnifier.title"))
                 .popover(isPresented: $showsMagnifier) { MagnifierControls(store: store) }
 
+            Button(action: store.deleteSelectedMagnifierRegion) {
+                toolbarLabel("trash")
+            }.buttonStyle(.plain)
+                .disabled(store.selectedMagnifierRegion == nil)
+                .help(L10n.string("magnifier.delete"))
+                .accessibilityLabel(L10n.string("magnifier.delete"))
+
             Button(action: store.clearMagnifierRegions) {
                 toolbarLabel("eraser")
             }

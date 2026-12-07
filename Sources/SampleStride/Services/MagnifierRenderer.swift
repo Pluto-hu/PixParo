@@ -12,7 +12,19 @@ import AppKit
         return ComparisonExportViewportRenderer.rasterizedImage(cropped, rotationQuarterTurns: rotation, background: nil) ?? cropped
     }
 
-    static func drawPreview(_ crop: CGImage, frame: CGRect, mainScale: CGFloat, settings: MagnifierSettings) {
+    static func drawSource(_ rect: CGRect, settings: MagnifierSettings, number: Int? = nil) {
+        color(settings.sourceColor).setStroke()
+        let path = NSBezierPath(rect: rect)
+        path.lineWidth = 1.5; path.stroke()
+        if let number {
+            let font: CGFloat = 11
+            let y = NSGraphicsContext.current?.isFlipped == true ? rect.minY + 2 : rect.maxY - font - 2
+            ("\(number)" as NSString).draw(at: CGPoint(x: rect.minX + 3, y: y), withAttributes: [
+                .font: NSFont.boldSystemFont(ofSize: font), .foregroundColor: color(settings.sourceColor)])
+        }
+    }
+
+    static func drawPreview(_ crop: CGImage, frame: CGRect, mainScale: CGFloat, settings: MagnifierSettings, number: Int? = nil) {
         guard frame.width > 0, frame.height > 0 else { return }
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: frame).addClip()
@@ -22,10 +34,10 @@ import AppKit
         NSGraphicsContext.current?.imageInterpolation = .none
         NSImage(cgImage: crop, size: NSSize(width: crop.width, height: crop.height))
             .draw(in: draw, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        if settings.showsFactor {
+        if settings.showsFactor || number != nil {
             let cropSize = CGSize(width: crop.width, height: crop.height)
             let factor = MagnifierGeometry.effectiveFactor(cropSize: cropSize, mainScale: mainScale, frame: frame, settings: settings)
-            let label = String(format: "%g×", factor) as NSString
+            let label = ((number.map { "[\($0)] " } ?? "") + (settings.showsFactor ? String(format: "%g×", factor) : "")) as NSString
             let font = MagnifierGeometry.labelFontSize(frame: frame)
             let inset = MagnifierGeometry.labelInset(frame: frame)
             let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: font, weight: .semibold), .foregroundColor: color(settings.borderColor)]
@@ -40,5 +52,21 @@ import AppKit
             border.lineWidth = min(2, min(frame.width, frame.height) / 2)
             border.stroke()
         }
+    }
+}
+
+
+/// Crops are cached per region, not regenerated for every wheel/drag repaint.
+@MainActor final class MagnifierCropCache {
+    private struct Entry { let source: CGImage; let rect: CGRect; let rotation: Int; let crop: CGImage }
+    private var entries: [UUID: Entry] = [:]
+    func retainRegions(_ regions: [MagnifierRegion]) {
+        let ids = Set(regions.map(\.id)); entries = entries.filter { ids.contains($0.key) }
+    }
+    func crop(_ image: CGImage, spec: MagnifierRegion, rotation: Int) -> CGImage? {
+        if let entry = entries[spec.id], entry.source === image, entry.rect == spec.rect, entry.rotation == rotation { return entry.crop }
+        guard let crop = MagnifierRenderer.crop(image, region: spec.rect, rotation: rotation) else { return nil }
+        entries[spec.id] = Entry(source: image, rect: spec.rect, rotation: rotation, crop: crop)
+        return crop
     }
 }

@@ -357,3 +357,13 @@
 "magnifier.showBorder" = "Rahmen der Vergrößerung anzeigen";
 
 "magnifier.showFactor" = "Vergrößerungsfaktor anzeigen";
+
+// Multiple magnifier regions
+"magnifier.mode" = "Auswahlmodus";
+"magnifier.single" = "Ein Bereich";
+"magnifier.multiple" = "Mehrere Bereiche";
+"magnifier.current" = "Bereich %d";
+"magnifier.defaults" = "Vorgaben für neue Bereiche";
+"magnifier.delete" = "Ausgewählten Bereich löschen";
+"magnifier.multiHint" = "Ziehen zum Auswählen. Vorhandene Rahmen verschieben oder an den Ecken skalieren. Esc beendet die Auswahl; Entf löscht den gewählten Bereich.";
+"magnifier.singleHint" = "Ziehen ersetzt den Bereich. Mit Option-Ziehen wird die Vorschau verschoben. Ecken ändern die Größe; Esc beendet die Auswahl.";

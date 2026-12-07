@@ -20,8 +20,14 @@ struct ImageCanvasView: NSViewRepresentable {
     var onImageCursorMove: ((CGPoint) -> Void)?
     var allowsMagnifierSelection = false
     var magnifierSettings = MagnifierSettings()
-    var magnifierRegion: MagnifierRegion?
+    var magnifierRegions: [MagnifierRegion] = []
     var onMagnifierRegionChange: ((CGRect) -> Void)?
+    var selectedMagnifierID: UUID?
+    var onSelectMagnifier: (UUID?) -> Void = { _ in }
+    var onEditMagnifier: (UUID, CGRect) -> Void = { _, _ in }
+    var onMoveMagnifier: (UUID, CGPoint) -> Void = { _, _ in }
+    var onDeleteMagnifier: () -> Void = {}
+    var onExitMagnifier: () -> Void = {}
     var onGeometryChange: ((ViewportState, ViewportState) -> Void)?
 
     func makeNSView(context: Context) -> ComparisonCanvasSurface { ComparisonCanvasSurface() }
@@ -45,7 +51,13 @@ struct ImageCanvasView: NSViewRepresentable {
         view.onImageCursorMove = onImageCursorMove
         view.allowsMagnifierSelection = allowsMagnifierSelection
         view.magnifierSettings = magnifierSettings
-        view.magnifierRegion = magnifierRegion
+        view.magnifierRegions = magnifierRegions
+        view.selectedMagnifierID = selectedMagnifierID
+        view.onSelectMagnifier = onSelectMagnifier
+        view.onEditMagnifier = onEditMagnifier
+        view.onMoveMagnifier = onMoveMagnifier
+        view.onDeleteMagnifier = onDeleteMagnifier
+        view.onExitMagnifier = onExitMagnifier
         view.onMagnifierRegionChange = onMagnifierRegionChange
         view.window?.invalidateCursorRects(for: view)
         view.needsDisplay = true
@@ -59,6 +71,8 @@ struct ImageCanvasView: NSViewRepresentable {
         view.onSelect = {}
         view.onCropRectChange = nil
         view.onMagnifierRegionChange = nil
+        view.onSelectMagnifier = { _ in }; view.onEditMagnifier = { _, _ in }
+        view.onMoveMagnifier = { _, _ in }; view.onDeleteMagnifier = {}; view.onExitMagnifier = {}
     }
 }
 
@@ -67,15 +81,18 @@ final class ComparisonCanvasSurface: NSView {
     var sourceCGImage: CGImage?
     var allowsMagnifierSelection = false
     var magnifierSettings = MagnifierSettings()
-    var magnifierRegion: MagnifierRegion?
+    var magnifierRegions: [MagnifierRegion] = []
     var onMagnifierRegionChange: ((CGRect) -> Void)?
     private var regionStart: CGPoint?
     private var regionPreview: CGRect?
     private var contentURL: URL?
-    private var cachedSource: CGImage?
-    private var cachedRegion: MagnifierRegion?
-    private var cachedRotation = 0
-    private var cachedCrop: CGImage?
+    private let magnifierCache = MagnifierCropCache()
+    private enum RegionDrag {
+        case move(UUID, CGRect, CGPoint)
+        case resize(UUID, CGPoint)
+        case preview(UUID, CGRect, CGPoint)
+    }
+    private var regionDrag: RegionDrag?
     var imageSize = CGSize(width: 1, height: 1)
     var viewport = ViewportState()
     var sizing: ImageSizing = .fit
@@ -84,6 +101,12 @@ final class ComparisonCanvasSurface: NSView {
     var cropRectNormalized = GeometryAdjustments.defaultCropRect
     var allowsCropEditing = false
     var locksCropAspect = true
+    var selectedMagnifierID: UUID?
+    var onSelectMagnifier: (UUID?) -> Void = { _ in }
+    var onEditMagnifier: (UUID, CGRect) -> Void = { _, _ in }
+    var onMoveMagnifier: (UUID, CGPoint) -> Void = { _, _ in }
+    var onDeleteMagnifier: () -> Void = {}
+    var onExitMagnifier: () -> Void = {}
     var onGeometryChange: ((ViewportState, ViewportState) -> Void)?
     var onViewportChange: (ViewportState) -> Void = { _ in }
     var onSelect: () -> Void = {}
@@ -103,7 +126,7 @@ final class ComparisonCanvasSurface: NSView {
 
     func prepareForImage(_ url: URL) {
         if contentURL != url {
-            regionStart = nil; regionPreview = nil; lastDrag = nil
+            regionStart = nil; regionPreview = nil; lastDrag = nil; regionDrag = nil
             cropDragStartNormalized = nil; cropDragPreviewRect = nil
         }
         contentURL = url
@@ -202,22 +225,33 @@ final class ComparisonCanvasSurface: NSView {
             path.stroke()
         }
         NSGraphicsContext.restoreGraphicsState()
-        if allowsMagnifierSelection, let region = regionPreview ?? magnifierRegion?.rect {
-            MagnifierRenderer.color(magnifierSettings.sourceColor).setStroke()
-            let path = NSBezierPath(rect: geometry.sourceRectInView(region))
-            path.lineWidth = 1.5
-            path.stroke()
-        }
-        if let spec = magnifierRegion, spec.settings.placement != .below, let source = sourceCGImage {
-            if cachedSource !== source || cachedRegion?.rect != spec.rect || cachedRotation != viewport.rotationQuarterTurns {
-                cachedCrop = MagnifierRenderer.crop(source, region: spec.rect, rotation: viewport.rotationQuarterTurns)
-                cachedSource = source; cachedRegion = spec; cachedRotation = viewport.rotationQuarterTurns
-            }
-            if let crop = cachedCrop {
-                let frame = MagnifierGeometry.previewFrame(imageSize: bounds.size, cropSize: CGSize(width: crop.width, height: crop.height), mainScale: geometry.scale, settings: spec.settings, visibleImageRect: geometry.imageRect.intersection(bounds))
-                MagnifierRenderer.drawPreview(crop, frame: frame, mainScale: geometry.scale, settings: spec.settings)
+        magnifierCache.retainRegions(magnifierRegions)
+        for spec in magnifierRegions {
+            let rect = geometry.sourceRectInView(spec.rect)
+            MagnifierRenderer.drawSource(rect, settings: spec.settings, number: spec.settings.multipleRegions ? spec.number : nil)
+            if selectedMagnifierID == spec.id && allowsMagnifierSelection {
+                for point in corners(of: rect) {
+                    let handle = CGRect(x: point.x - 3, y: point.y - 3, width: 6, height: 6)
+                    NSColor.white.setFill(); handle.fill()
+                    MagnifierRenderer.color(spec.settings.sourceColor).setStroke(); NSBezierPath(rect: handle).stroke()
+                }
             }
         }
+        if let regionPreview { MagnifierRenderer.drawSource(geometry.sourceRectInView(regionPreview), settings: magnifierSettings) }
+        let frames = MagnifierGeometry.frames(regions: magnifierRegions, viewport: geometry)
+        for (spec, frame) in zip(magnifierRegions, frames) where spec.settings.placement != .below {
+            guard let source = sourceCGImage, let crop = magnifierCache.crop(source, spec: spec, rotation: viewport.rotationQuarterTurns) else { continue }
+            MagnifierRenderer.drawPreview(crop, frame: frame, mainScale: geometry.scale, settings: spec.settings, number: spec.settings.multipleRegions ? spec.number : nil)
+        }
+    }
+
+    private func corners(of rect: CGRect) -> [CGPoint] {
+        [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
+         CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.maxY)]
+    }
+
+    private func selectRegion(_ id: UUID) {
+        selectedMagnifierID = id; onSelectMagnifier(id); needsDisplay = true
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -225,12 +259,36 @@ final class ComparisonCanvasSurface: NSView {
         let point = convert(event.locationInWindow, from: nil)
         guard containsImage(at: point) else { super.mouseDown(with: event); return }
         onSelect()
-        if let spec = magnifierRegion, spec.settings.placement != .below, let source = sourceCGImage,
-           let cropSize = MagnifierGeometry.rotatedCropSize(imageSize: CGSize(width: source.width, height: source.height), region: spec.rect, rotation: viewport.rotationQuarterTurns),
-           MagnifierGeometry.previewFrame(imageSize: bounds.size, cropSize: cropSize, mainScale: geometry.scale, settings: spec.settings, visibleImageRect: geometry.imageRect.intersection(bounds)).contains(point) {
-            return // The inset is a preview, not an untransformed source region.
+        let frames = MagnifierGeometry.frames(regions: magnifierRegions, viewport: geometry)
+        for (spec, frame) in Array(zip(magnifierRegions, frames)).reversed() where spec.settings.placement != .below {
+            if frame.contains(point) {
+                selectRegion(spec.id)
+                if allowsMagnifierSelection {
+                    if !magnifierSettings.multipleRegions && !event.modifierFlags.contains(.option) {
+                        // Single mode must allow replacement even when an inset
+                        // covers the whole image. Option-drag moves that inset.
+                        regionStart = geometry.sourcePoint(at: point)
+                        regionPreview = nil; lastDrag = nil
+                    } else { regionDrag = .preview(spec.id, frame, point) }
+                }
+                return
+            }
         }
         if allowsMagnifierSelection {
+            for spec in magnifierRegions.reversed() {
+                let rect = geometry.sourceRectInView(spec.rect)
+                let handles = corners(of: rect)
+                if let index = handles.firstIndex(where: { hypot(point.x - $0.x, point.y - $0.y) <= 7 }),
+                   let anchor = geometry.sourcePoint(at: handles[(index + 2) % 4], clamped: true) {
+                    selectRegion(spec.id); regionDrag = .resize(spec.id, anchor); return
+                }
+                if rect.contains(point), let start = geometry.sourcePoint(at: point) {
+                    selectRegion(spec.id); regionDrag = .move(spec.id, spec.rect, start); return
+                }
+            }
+        }
+        if allowsMagnifierSelection {
+            selectedMagnifierID = nil; onSelectMagnifier(nil)
             regionStart = geometry.sourcePoint(at: point)
             regionPreview = nil
             lastDrag = nil
@@ -244,7 +302,29 @@ final class ComparisonCanvasSurface: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        if let start = regionStart {
+        if let drag = regionDrag {
+            switch drag {
+            case let .move(id, original, start):
+                if let end = geometry.sourcePoint(at: point, clamped: true) {
+                    let rect = CGRect(x: min(max(original.minX + end.x - start.x, 0), 1 - original.width),
+                                      y: min(max(original.minY + end.y - start.y, 0), 1 - original.height), width: original.width, height: original.height)
+                    editRegion(id, rect: rect)
+                }
+            case let .resize(id, anchor):
+                if let end = geometry.sourcePoint(at: point, clamped: true) {
+                    let rect = MagnifierGeometry.region(from: anchor, to: end)
+                    if geometry.sourceRectInView(rect).width >= 3 && geometry.sourceRectInView(rect).height >= 3 { editRegion(id, rect: rect) }
+                }
+            case let .preview(id, original, start):
+                let available = geometry.imageRect.intersection(bounds)
+                let origin = CGPoint(x: (original.minX + point.x - start.x - available.minX) / max(available.width - original.width, 0.0001),
+                                     y: (original.minY + point.y - start.y - available.minY) / max(available.height - original.height, 0.0001))
+                let clamped = CGPoint(x: min(max(origin.x, 0), 1), y: min(max(origin.y, 0), 1))
+                if let index = magnifierRegions.firstIndex(where: { $0.id == id }) { magnifierRegions[index].previewOrigin = clamped }
+                onMoveMagnifier(id, clamped)
+            }
+            needsDisplay = true
+        } else if let start = regionStart {
             let bounded = CGPoint(x: min(max(point.x, 0), bounds.width), y: min(max(point.y, 0), bounds.height))
             if let end = geometry.sourcePoint(at: bounded, clamped: true) {
                 regionPreview = MagnifierGeometry.region(from: start, to: end)
@@ -264,10 +344,24 @@ final class ComparisonCanvasSurface: NSView {
             let selected = geometry.sourceRectInView(rect)
             if selected.width >= 3, selected.height >= 3 { onMagnifierRegionChange?(rect) }
         }
-        regionStart = nil; regionPreview = nil
+        regionStart = nil; regionPreview = nil; regionDrag = nil
         needsDisplay = true
         if let rect = cropDragPreviewRect { onCropRectChange?(rect) }
         cropDragStartNormalized = nil; cropDragPreviewRect = nil; lastDrag = nil
+    }
+
+    private func editRegion(_ id: UUID, rect: CGRect) {
+        if let index = magnifierRegions.firstIndex(where: { $0.id == id }) { magnifierRegions[index].rect = rect }
+        onEditMagnifier(id, rect)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if (event.keyCode == 51 || event.keyCode == 117), selectedMagnifierID != nil { onDeleteMagnifier() }
+        else if event.keyCode == 53 {
+            if regionStart != nil || regionDrag != nil {
+                regionStart = nil; regionPreview = nil; regionDrag = nil; needsDisplay = true
+            } else { onExitMagnifier() }
+        } else { super.keyDown(with: event) }
     }
 
     override func mouseMoved(with event: NSEvent) { reportCursor(at: event) }

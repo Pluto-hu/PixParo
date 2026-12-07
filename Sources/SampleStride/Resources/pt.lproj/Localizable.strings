@@ -357,3 +357,13 @@
 "magnifier.showBorder" = "Mostrar borda ampliada";
 
 "magnifier.showFactor" = "Mostrar ampliação";
+
+// Multiple magnifier regions
+"magnifier.mode" = "Modo de seleção";
+"magnifier.single" = "Uma área";
+"magnifier.multiple" = "Várias áreas";
+"magnifier.current" = "Área %d";
+"magnifier.defaults" = "Padrões para novas áreas";
+"magnifier.delete" = "Eliminar área selecionada";
+"magnifier.multiHint" = "Arraste para selecionar. Mova uma moldura existente ou ajuste o tamanho pelos cantos. Esc termina a seleção; Delete elimina a área escolhida.";
+"magnifier.singleHint" = "Arraste para substituir a área. Option-arrastar move a prévia. Ajuste o tamanho pelos cantos; Esc termina a seleção.";

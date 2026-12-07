@@ -357,3 +357,13 @@
 "magnifier.showBorder" = "显示放大图片边框";
 
 "magnifier.showFactor" = "显示放大倍数";
+
+// Multiple magnifier regions
+"magnifier.mode" = "选区模式";
+"magnifier.single" = "单个选区";
+"magnifier.multiple" = "多个选区";
+"magnifier.current" = "选区 %d";
+"magnifier.defaults" = "新选区默认设置";
+"magnifier.delete" = "删除当前选区";
+"magnifier.multiHint" = "拖动框选；拖动已有选框可移动，拖动角点可调整大小。Esc 退出框选，Delete 删除当前选区。";
+"magnifier.singleHint" = "拖动可重新框选并覆盖旧选区；按住 Option 拖动放大图可移动它。拖动选框角点调整大小，Esc 退出框选。";

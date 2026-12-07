@@ -38,8 +38,14 @@ struct ImagePaneView: View {
                         },
                         allowsMagnifierSelection: store.magnifier.isEnabled,
                         magnifierSettings: store.magnifier.sanitized(),
-                        magnifierRegion: store.magnifierRegion(for: pane),
+                        magnifierRegions: store.magnifierRegions(for: pane),
                         onMagnifierRegionChange: { store.setMagnifierRegion($0, from: pane.id) },
+                        selectedMagnifierID: store.selectedMagnifierRegionID,
+                        onSelectMagnifier: { store.selectMagnifierRegion($0, from: pane.id) },
+                        onEditMagnifier: { store.updateMagnifierRect($0, from: pane.id, rect: $1) },
+                        onMoveMagnifier: { store.moveMagnifierPreview($0, from: pane.id, origin: $1) },
+                        onDeleteMagnifier: store.deleteSelectedMagnifierRegion,
+                        onExitMagnifier: { store.magnifier.isEnabled = false },
                         onGeometryChange: { previous, resolved in
                             guard pane.loadedImage?.url == loadedImage.url else { return }
                             store.updateViewportGeometry(from: pane.id, previous: previous, resolved: resolved)
@@ -55,13 +61,14 @@ struct ImagePaneView: View {
 
             if magnifierHeight > 0 {
                 Group {
-                    if let image = store.displayCGImage(for: pane), let spec = store.magnifierRegion(for: pane) {
-                        MagnifiedRegionView(image: image, viewport: pane.viewport, spec: spec, mainHeight: imageHeight, sizing: store.presentation.sizing)
+                    if let image = store.displayCGImage(for: pane) {
+                        MagnifiedRegionView(image: image, viewport: pane.viewport, specs: store.magnifierRegions(for: pane), mainHeight: imageHeight, sizing: store.presentation.sizing,
+                            onSelect: { store.selectMagnifierRegion($0, from: pane.id) }, onDelete: store.deleteSelectedMagnifierRegion,
+                            onEscape: { store.magnifier.isEnabled = false })
                     } else { Color.clear }
                 }
                 .frame(height: magnifierHeight - 8)
                 .padding(.top, 8)
-                .allowsHitTesting(false)
             }
 
             if store.presentation.showCaptions {

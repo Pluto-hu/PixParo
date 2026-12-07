@@ -357,3 +357,13 @@
 "magnifier.showBorder" = "확대 이미지 테두리 표시";
 
 "magnifier.showFactor" = "확대 배율 표시";
+
+// Multiple magnifier regions
+"magnifier.mode" = "선택 모드";
+"magnifier.single" = "단일 영역";
+"magnifier.multiple" = "여러 영역";
+"magnifier.current" = "영역 %d";
+"magnifier.defaults" = "새 영역 기본 설정";
+"magnifier.delete" = "선택한 영역 삭제";
+"magnifier.multiHint" = "드래그하여 선택합니다. 기존 상자를 드래그하여 이동하거나 모서리를 드래그하여 크기를 조절합니다. Esc로 선택을 종료하고 Delete로 선택한 영역을 삭제합니다.";
+"magnifier.singleHint" = "드래그하여 영역을 다시 선택합니다. Option을 누른 채 확대 이미지를 드래그하면 이동합니다. 모서리로 크기를 조절하고 Esc로 선택을 종료합니다.";

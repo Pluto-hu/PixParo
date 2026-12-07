@@ -357,3 +357,13 @@
 "magnifier.showBorder" = "Mostra bordo ingrandito";
 
 "magnifier.showFactor" = "Mostra ingrandimento";
+
+// Multiple magnifier regions
+"magnifier.mode" = "Modalità di selezione";
+"magnifier.single" = "Una zona";
+"magnifier.multiple" = "Più zone";
+"magnifier.current" = "Zona %d";
+"magnifier.defaults" = "Impostazioni per nuove zone";
+"magnifier.delete" = "Elimina zona selezionata";
+"magnifier.multiHint" = "Trascina per selezionare. Sposta un riquadro esistente o ridimensionalo dagli angoli. Esc termina la selezione; Canc elimina la zona scelta.";
+"magnifier.singleHint" = "Trascina per sostituire la zona. Opzione-trascinamento sposta l’anteprima. Ridimensiona dagli angoli; Esc termina la selezione.";

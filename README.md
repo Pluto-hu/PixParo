@@ -57,7 +57,7 @@ Fresh hits avoid filesystem access for 30 seconds; later access checks file size
 - Retains RawComp's linked/free pan and zoom, 100% inspection, rotation, synchronized region highlight, histogram, metadata, pixel inspection, and non-destructive comparison adjustments.
 - Difference, Delta E, blink, and wipe retain the original two-pane limitation. Current-view exports support PNG/TIFF.
 
-This version supports up to six sources. Multi-ROI magnifiers, multi-sample pages, batch exports, videos, and Python algorithm plugins are future work. New dataset controls are localized in English and Simplified Chinese, with English fallback for other languages.
+This version supports up to six sources. Multi-sample pages, batch exports, videos, and Python algorithm plugins are future work. New dataset controls are localized in English and Simplified Chinese, with English fallback for other languages.
 
 ## Image layout and captions
 
@@ -77,9 +77,13 @@ The export menu supports the current source page or selected pictures as SVG. Im
 
 ## Local magnifier
 
-Click the magnifying-glass toolbar button, then drag on an image without a modifier to select a region. The orange rectangle marks the source. Linked panes use the same normalized region; unlink to choose regions independently. Corner overlays support 1.25x-16x magnification and recalculate their frame from each new region, avoiding black surrounds around small crops. Below-image previews align with the visible main-image width, preserve the complete crop aspect ratio and adjust height automatically; manual magnification is disabled there.
+Choose **Single region** or **Multiple regions** in the magnifier settings, then enable the toolbar magnifying glass and drag on an image. Single mode replaces the previous selection. Multiple mode appends regions with stable numbered, automatically colored source/preview pairs. Switching back to single mode retains the selected region, or the most recent if none is selected. Linked panes share region IDs, positions, colors, edits and deletion; unlink to edit a pane independently.
 
-Corner windows are bounded and oversized content is centered and clipped. Source-box color, preview-border color, border visibility and factor-label visibility are independently configurable, persisted and shared with PNG/TIFF/SVG exports. Below-image labels show the effective automatic magnification. Clear regions to redraw, or turn the tool off to resume normal panning. Command-drag remains multi-image selection. Position and factor persist, but selection mode starts off on launch. Regions carry across samples and reset when reopening/rescanning a dataset. The tool uses decoded images in memory and does not rewrite or reread source files. PNG/TIFF and transparent SVG exports include the magnified view, source rectangle and factor label.
+Click a source box or preview to select it. While selection mode is enabled, drag a box to move it, drag a corner to resize, or drag a corner preview to reposition it. In single mode, dragging over a preview starts a replacement selection; hold Option while dragging to move that preview. **Delete** and the toolbar trash button remove the selected region; the adjacent eraser clears all regions. Clicking blank canvas deselects. **Esc** cancels an in-progress selection, otherwise exits selection mode while retaining previews. Command-drag remains multi-image selection; Command-wheel and native pinch retain their image/layout zoom behavior.
+
+The settings panel edits the selected region's factor, colors, border and factor label; deselect or choose **Defaults for new regions** to edit defaults. Multiple regions start with different automatic colors. Placement is shared across regions. Corner previews touch the visible image edges and pack without overlap, scaling down together only when their requested sizes cannot fit. Every preview preserves the entire selected crop. Below-image previews stack in number order, each matching the visible main-image width and crop aspect ratio, with automatic magnification.
+
+Mode, placement and defaults persist; selection mode starts off on launch. All regions clear when changing images, including returning to a previous sample. Crops use decoded images in memory and never rewrite or reread source files. PNG/TIFF and transparent SVG exports share the live layout, colors, numbering, preview positions and styling. Photos remain embedded raster images in SVG.
 
 ## Validate
 

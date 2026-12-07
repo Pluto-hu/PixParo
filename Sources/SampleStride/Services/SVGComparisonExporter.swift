@@ -9,7 +9,7 @@ import Foundation
         let title: String
         let image: CGImage?
         let viewport: ViewportState
-        var magnifier: MagnifierRegion? = nil
+        var magnifiers: [MagnifierRegion] = []
     }
 
     static func export(panes: [Pane], geometry: PresentationGeometry, settings: PresentationSettings,
@@ -34,25 +34,31 @@ import Foundation
                 let viewport = ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: geometry.imageSize, viewport: pane.viewport, sizing: settings.sizing)
                 let destination = viewport.imageRect.offsetBy(dx: imageBox.minX, dy: imageBox.minY)
                 svg.append("<image \(rect(destination)) preserveAspectRatio=\"none\" clip-path=\"url(#\(clipID))\" href=\"data:image/png;base64,\(png.base64EncodedString())\"/>")
-                if let spec = pane.magnifier, let crop = MagnifierRenderer.crop(image, region: spec.rect, rotation: pane.viewport.rotationQuarterTurns),
-                   let png = NSBitmapImageRep(cgImage: crop).representation(using: .png, properties: [:]) {
+                let frames = MagnifierGeometry.frames(regions: pane.magnifiers, viewport: viewport)
+                for (spec, localFrame) in zip(pane.magnifiers, frames) {
+                    guard let crop = MagnifierRenderer.crop(image, region: spec.rect, rotation: pane.viewport.rotationQuarterTurns),
+                          let png = NSBitmapImageRep(cgImage: crop).representation(using: .png, properties: [:]) else { continue }
                     let source = viewport.sourceRectInView(spec.rect).offsetBy(dx: cell.minX, dy: cell.minY)
-                    let visible = viewport.imageRect.intersection(CGRect(origin: .zero, size: geometry.imageSize))
                     let cropSize = CGSize(width: crop.width, height: crop.height)
-                    let frame = MagnifierGeometry.previewFrame(imageSize: geometry.imageSize, cropSize: cropSize, mainScale: viewport.scale, settings: spec.settings, visibleImageRect: visible).offsetBy(dx: cell.minX, dy: cell.minY)
+                    let frame = localFrame.offsetBy(dx: cell.minX, dy: cell.minY)
                     let draw = MagnifierGeometry.drawingRect(cropSize: CGSize(width: crop.width, height: crop.height), mainScale: viewport.scale, factor: spec.settings.factor, frame: frame, placement: spec.settings.placement)
-                    let lensClip = "magnifier-\(pane.index)"
+                    let lensClip = "magnifier-\(pane.index)-\(spec.id.uuidString)"
                     let factor = MagnifierGeometry.effectiveFactor(cropSize: cropSize, mainScale: viewport.scale, frame: frame, settings: spec.settings)
-                    svg.append("<g data-magnifier=\"\(pane.index)\" data-factor=\"\(n(factor))\"><rect \(rect(source)) fill=\"none\" stroke=\"\(spec.settings.sourceColor.hex)\" stroke-width=\"1.5\" clip-path=\"url(#\(clipID))\"/>")
+                    svg.append("<g data-magnifier=\"\(pane.index)\" data-region=\"\(spec.number)\" data-factor=\"\(n(factor))\"><rect \(rect(source)) fill=\"none\" stroke=\"\(spec.settings.sourceColor.hex)\" stroke-width=\"1.5\" clip-path=\"url(#\(clipID))\"/>")
+                    if spec.settings.multipleRegions {
+                        svg.append("<text data-role=\"source-number\" x=\"\(n(source.minX + 3))\" y=\"\(n(source.minY + 13))\" font-family=\"system-ui, sans-serif\" font-size=\"11\" fill=\"\(spec.settings.sourceColor.hex)\" clip-path=\"url(#\(clipID))\">\(spec.number)</text>")
+                    }
                     svg.append("<defs><clipPath id=\"\(lensClip)\"><rect \(rect(frame))/></clipPath></defs>")
                     svg.append("<image data-role=\"magnified-image\" \(rect(draw)) preserveAspectRatio=\"none\" clip-path=\"url(#\(lensClip))\" href=\"data:image/png;base64,\(png.base64EncodedString())\"/>")
                     if spec.settings.showsBorder {
                         let inset = min(1, min(frame.width, frame.height) / 4)
                         svg.append("<rect data-role=\"magnifier-frame\" \(rect(frame.insetBy(dx: inset, dy: inset))) fill=\"none\" stroke=\"\(spec.settings.borderColor.hex)\" stroke-width=\"\(n(min(2, min(frame.width, frame.height) / 2)))\"/>")
                     }
-                    if spec.settings.showsFactor {
+                    if spec.settings.showsFactor || spec.settings.multipleRegions {
+                        let role = spec.settings.showsFactor ? "magnifier-factor" : "magnifier-number"
+                        let label = (spec.settings.multipleRegions ? "[\(spec.number)] " : "") + (spec.settings.showsFactor ? String(format: "%g×", factor) : "")
                         let font = MagnifierGeometry.labelFontSize(frame: frame), inset = MagnifierGeometry.labelInset(frame: frame)
-                        svg.append("<text data-role=\"magnifier-factor\" x=\"\(n(frame.minX + inset))\" y=\"\(n(frame.minY + inset + font))\" font-family=\"system-ui, sans-serif\" font-size=\"\(n(font))\" fill=\"\(spec.settings.borderColor.hex)\">\(String(format: "%g×", factor))</text>")
+                        svg.append("<text data-role=\"\(role)\" x=\"\(n(frame.minX + inset))\" y=\"\(n(frame.minY + inset + font))\" font-family=\"system-ui, sans-serif\" font-size=\"\(n(font))\" fill=\"\(spec.settings.borderColor.hex)\">\(label)</text>")
                     }
                     svg.append("</g>")
                 }

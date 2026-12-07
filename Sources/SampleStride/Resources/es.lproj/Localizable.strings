@@ -357,3 +357,13 @@
 "magnifier.showBorder" = "Mostrar borde ampliado";
 
 "magnifier.showFactor" = "Mostrar aumento";
+
+// Multiple magnifier regions
+"magnifier.mode" = "Modo de selección";
+"magnifier.single" = "Una zona";
+"magnifier.multiple" = "Varias zonas";
+"magnifier.current" = "Zona %d";
+"magnifier.defaults" = "Valores para zonas nuevas";
+"magnifier.delete" = "Eliminar zona seleccionada";
+"magnifier.multiHint" = "Arrastra para seleccionar. Mueve un marco existente o cambia su tamaño desde las esquinas. Esc termina la selección; Supr elimina la zona elegida.";
+"magnifier.singleHint" = "Arrastra para sustituir la zona. Opción-arrastrar mueve la vista ampliada. Ajusta el tamaño desde las esquinas; Esc termina la selección.";

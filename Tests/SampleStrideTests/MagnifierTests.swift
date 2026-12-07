@@ -98,7 +98,7 @@ private func quadrantImage() -> CGImage {
     #expect(selected == nil)
 }
 
-@Test @MainActor func magnifierRegionsFollowLinkModeAndHideWhenDisabled() {
+@Test @MainActor func magnifierRegionsFollowLinkModeAndRemainVisibleAfterExitingSelection() {
     let previous = UserDefaults.standard.data(forKey: "magnifier.settings")
     defer {
         if let previous { UserDefaults.standard.set(previous, forKey: "magnifier.settings") }
@@ -113,13 +113,13 @@ private func quadrantImage() -> CGImage {
     store.magnifier.isEnabled = true
     let region = CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.2)
     store.setMagnifierRegion(region, from: store.panes[0].id)
-    #expect(store.magnifierRegion(for: store.panes[1])?.rect == region.clampedUnit())
+    #expect(store.magnifierRegions(for: store.panes[1]).first?.rect == region.clampedUnit())
     store.linkMode = .unlinked
     let other = CGRect(x: 0.5, y: 0.5, width: 0.1, height: 0.1)
     store.setMagnifierRegion(other, from: store.panes[1].id)
-    #expect(store.magnifierRegion(for: store.panes[0])?.rect == region.clampedUnit())
+    #expect(store.magnifierRegions(for: store.panes[0]).first?.rect == region.clampedUnit())
     store.magnifier.isEnabled = false
-    #expect(store.magnifierRegion(for: store.panes[0]) == nil)
+    #expect(store.magnifierRegions(for: store.panes[0]).first?.rect == region.clampedUnit())
     store.clearMagnifierRegions()
     #expect(store.magnifierRegions.isEmpty)
 }
@@ -130,7 +130,7 @@ private func quadrantImage() -> CGImage {
         let geometry = PresentationGeometry(settings: settings, paneCount: 1, presetColumns: 1, viewportWidth: 200, imageAspect: 1.25, magnifierHeight: placement == .below ? 168 : 0)
         let spec = MagnifierRegion(rect: CGRect(x: 0, y: 0, width: 0.3, height: 0.3), settings: MagnifierSettings(isEnabled: true, placement: placement, factor: 4))
         let image = quadrantImage()
-        let pane = SVGComparisonExporter.Pane(id: UUID(), index: 0, title: "Lens", image: image, viewport: ViewportState(), magnifier: spec)
+        let pane = SVGComparisonExporter.Pane(id: UUID(), index: 0, title: "Lens", image: image, viewport: ViewportState(), magnifiers: [spec])
         let svg = try #require(SVGComparisonExporter.export(panes: [pane], geometry: geometry, settings: settings))
         let xml = try XMLDocument(xmlString: svg)
         let frameNode = try #require(try xml.nodes(forXPath: "//*[@data-role='magnifier-frame']").first as? XMLElement)
@@ -139,7 +139,7 @@ private func quadrantImage() -> CGImage {
         let y = try #require(Double(frameNode.attribute(forName: "y")!.stringValue!))
         #expect(abs(x - frame.minX - 1) < 0.000001 && abs(y - frame.minY - 1) < 0.000001)
         #expect(try xml.nodes(forXPath: "//*[local-name()='image']").count == 2)
-        let png = try #require(ComparisonExportRenderer.renderPresentation(panes: [.init(title: "Lens", image: image, magnifier: spec)], geometry: geometry, settings: settings))
+        let png = try #require(ComparisonExportRenderer.renderPresentation(panes: [.init(title: "Lens", image: image, magnifiers: [spec])], geometry: geometry, settings: settings))
         #expect(png.height == Int(ceil(geometry.canvasSize.height)))
         let color = try #require(NSBitmapImageRep(cgImage: png).colorAt(x: Int(frame.midX), y: Int(frame.midY))?.usingColorSpace(.sRGB))
         #expect(color.redComponent > 0.9 && color.greenComponent < 0.1)
@@ -211,7 +211,7 @@ private func quadrantImage() -> CGImage {
     let geometry = PresentationGeometry(settings: presentation, paneCount: 1, presetColumns: 1, viewportWidth: 200, imageAspect: 1.25)
     func svg(_ options: MagnifierSettings) throws -> XMLDocument {
         let spec = MagnifierRegion(rect: CGRect(x: 0, y: 0, width: 0.2, height: 0.2), settings: options)
-        let pane = SVGComparisonExporter.Pane(id: UUID(), index: 0, title: "Styled", image: quadrantImage(), viewport: ViewportState(), magnifier: spec)
+        let pane = SVGComparisonExporter.Pane(id: UUID(), index: 0, title: "Styled", image: quadrantImage(), viewport: ViewportState(), magnifiers: [spec])
         return try XMLDocument(xmlString: try #require(SVGComparisonExporter.export(panes: [pane], geometry: geometry, settings: presentation)))
     }
     let decorated = try svg(settings)
@@ -299,7 +299,7 @@ private func quadrantImage() -> CGImage {
         let cropSize = CGSize(width: crop.width, height: crop.height)
         let main = ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: geometry.imageSize, viewport: viewport, sizing: settings.sizing)
         let frame = MagnifierGeometry.previewFrame(imageSize: geometry.imageSize, cropSize: cropSize, mainScale: main.scale, settings: spec.settings, visibleImageRect: main.imageRect.intersection(CGRect(origin: .zero, size: geometry.imageSize)))
-        let png = try #require(ComparisonExportRenderer.renderPresentation(panes: [.init(title: "Edge test", image: image, viewport: viewport, magnifier: spec)], geometry: geometry, settings: settings))
+        let png = try #require(ComparisonExportRenderer.renderPresentation(panes: [.init(title: "Edge test", image: image, viewport: viewport, magnifiers: [spec])], geometry: geometry, settings: settings))
         let bitmap = NSBitmapImageRep(cgImage: png)
         let expected = NSBitmapImageRep(cgImage: crop)
         for point in [CGPoint(x: 0.1, y: 0.1), CGPoint(x: 0.9, y: 0.9)] {
@@ -309,7 +309,7 @@ private func quadrantImage() -> CGImage {
             #expect((actualColor.greenComponent > 0.5) == (expectedColor.greenComponent > 0.5))
             #expect((actualColor.blueComponent > 0.5) == (expectedColor.blueComponent > 0.5))
         }
-        let svg = try #require(SVGComparisonExporter.export(panes: [.init(id: UUID(), index: 0, title: "Edge test", image: image, viewport: viewport, magnifier: spec)], geometry: geometry, settings: settings))
+        let svg = try #require(SVGComparisonExporter.export(panes: [.init(id: UUID(), index: 0, title: "Edge test", image: image, viewport: viewport, magnifiers: [spec])], geometry: geometry, settings: settings))
         let xml = try XMLDocument(xmlString: svg)
         let node = try #require(try xml.nodes(forXPath: "//*[@data-role='magnified-image']").first as? XMLElement)
         for (key, value) in [("x", frame.minX), ("y", frame.minY), ("width", frame.width), ("height", frame.height)] {
@@ -326,10 +326,235 @@ private func quadrantImage() -> CGImage {
     let crop = CGSize(width: 180, height: 90)
     let frame = MagnifierGeometry.previewFrame(imageSize: CGSize(width: 830, height: 1040), cropSize: crop, mainScale: 1, settings: settings, visibleImageRect: visible)
     #expect(frame.size == CGSize(width: 720, height: 360))
-    #expect(frame.minY == visible.minY + 8 && frame.maxX == visible.maxX - 8)
+    #expect(frame.minY == visible.minY && frame.maxX == visible.maxX)
     #expect(MagnifierGeometry.effectiveFactor(cropSize: crop, mainScale: 1, frame: frame, settings: settings) == 4)
     let wideCrop = CGSize(width: 300, height: 90)
     let capped = MagnifierGeometry.previewFrame(imageSize: CGSize(width: 830, height: 1040), cropSize: wideCrop, mainScale: 1, settings: settings, visibleImageRect: visible)
-    #expect(abs(capped.width - (visible.width - 16)) < 0.000001)
+    #expect(abs(capped.width - visible.width) < 0.000001)
     #expect(abs(capped.width / capped.height - wideCrop.width / wideCrop.height) < 0.000001)
+}
+
+
+@MainActor private func multiMagnifierStore() -> WorkspaceStore {
+    let store = WorkspaceStore()
+    store.magnifier = MagnifierSettings(multipleRegions: true, isEnabled: true, placement: .topRight, factor: 1.25)
+    for pane in store.panes.prefix(2) {
+        pane.loadedImage = LoadedImage(url: URL(fileURLWithPath: "/tmp/multi-lens-\(pane.slot).png"), cgImage: quadrantImage(),
+            metadata: ImageMetadata(fileName: "lens.png", fileType: "png", pixelWidth: 100, pixelHeight: 80,
+                fileSizeBytes: 0, colorModel: "RGB", profileName: nil, usesRawPipeline: false, exifFields: []), isPreview: false)
+    }
+    return store
+}
+
+@Test @MainActor func singleAndMultipleRegionsReplaceAppendColorAndCollapsePredictably() throws {
+    let previous = UserDefaults.standard.data(forKey: "magnifier.settings")
+    defer { if let previous { UserDefaults.standard.set(previous, forKey: "magnifier.settings") } else { UserDefaults.standard.removeObject(forKey: "magnifier.settings") } }
+    let store = multiMagnifierStore()
+    let pane = store.panes[0], peer = store.panes[1]
+    let first = CGRect(x: 0.1, y: 0.1, width: 0.1, height: 0.1)
+    let second = CGRect(x: 0.3, y: 0.3, width: 0.1, height: 0.1)
+    store.magnifier.multipleRegions = false
+    store.setMagnifierRegion(first, from: pane.id)
+    store.setMagnifierRegion(second, from: pane.id)
+    #expect(store.magnifierRegions(for: pane).count == 1)
+    #expect(store.magnifierRegions(for: pane).first?.rect == second.clampedUnit())
+    store.clearMagnifierRegions()
+    store.magnifier.multipleRegions = true
+    for index in 0..<5 {
+        store.setMagnifierRegion(CGRect(x: Double(index) * 0.1, y: 0.1, width: 0.1, height: 0.1), from: pane.id)
+    }
+    let regions = store.magnifierRegions(for: pane)
+    #expect(regions.count == 5)
+    #expect(regions.map(\.id) == store.magnifierRegions(for: peer).map(\.id))
+    #expect(regions.map(\.number) == [1, 2, 3, 4, 5])
+    #expect(Set(regions.map { $0.settings.sourceColor.hex }).count == 5)
+    #expect(regions.allSatisfy { $0.settings.sourceColor == $0.settings.borderColor })
+    store.selectMagnifierRegion(regions[1].id, from: pane.id)
+    store.magnifier.multipleRegions = false
+    #expect(store.magnifierRegions(for: pane).map(\.id) == [regions[1].id])
+    #expect(store.magnifierRegions(for: peer).map(\.id) == [regions[1].id])
+    store.magnifier.isEnabled = false
+    #expect(store.magnifierRegions(for: pane).count == 1)
+    let data = try JSONEncoder().encode(MagnifierSettings(multipleRegions: true))
+    #expect(try JSONDecoder().decode(MagnifierSettings.self, from: data).multipleRegions)
+}
+
+@Test @MainActor func regionStylesEditingDeletingAndUnlinkedChangesKeepOtherRegionsIntact() throws {
+    let store = multiMagnifierStore()
+    let pane = store.panes[0], peer = store.panes[1]
+    store.setMagnifierRegion(CGRect(x: 0, y: 0, width: 0.1, height: 0.1), from: pane.id)
+    store.setMagnifierRegion(CGRect(x: 0.5, y: 0.5, width: 0.1, height: 0.1), from: pane.id)
+    let regions = store.magnifierRegions(for: pane)
+    let edited = CGRect(x: 0.2, y: 0.3, width: 0.2, height: 0.3)
+    store.updateMagnifierRect(regions[0].id, from: pane.id, rect: edited)
+    #expect(store.magnifierRegions(for: peer)[0].rect == edited)
+    #expect(store.magnifierRegions(for: peer)[1].rect == regions[1].rect)
+    store.selectMagnifierRegion(regions[0].id, from: pane.id)
+    var style = store.editingMagnifierSettings
+    style.factor = 8; style.showsBorder = false
+    store.setEditingMagnifierSettings(style)
+    #expect(store.magnifierRegions(for: peer)[0].settings.factor == 8)
+    #expect(store.magnifierRegions(for: peer)[1].settings.factor == 1.25)
+    store.moveMagnifierPreview(regions[0].id, from: pane.id, origin: CGPoint(x: 0.25, y: 0.75))
+    #expect(store.magnifierRegions(for: peer)[0].previewOrigin == CGPoint(x: 0.25, y: 0.75))
+    store.magnifier.placement = .bottomLeft
+    #expect(store.magnifierRegions(for: pane).allSatisfy { $0.previewOrigin == nil })
+    #expect(store.magnifierRegions(for: peer).allSatisfy { $0.previewOrigin == nil })
+    store.linkMode = .unlinked
+    store.updateMagnifierRect(regions[0].id, from: peer.id, rect: regions[0].rect)
+    #expect(store.magnifierRegions(for: pane)[0].rect == edited)
+    store.selectMagnifierRegion(regions[0].id, from: peer.id)
+    store.deleteSelectedMagnifierRegion()
+    #expect(store.magnifierRegions(for: peer).map(\.id) == [regions[1].id])
+    #expect(store.magnifierRegions(for: pane).count == 2)
+    #expect(store.magnifierRegions(for: peer)[0].settings.sourceColor == regions[1].settings.sourceColor)
+    store.clearMagnifierRegions()
+    #expect(store.magnifierRegions.isEmpty && store.selectedMagnifierRegionID == nil)
+}
+
+@Test func multipleInsetsPackWithoutOverlapAndTouchAllFourImageCorners() {
+    for count in [1, 2, 5, 20] {
+        for placement in [MagnifierSettings.Placement.topLeft, .topRight, .bottomLeft, .bottomRight] {
+            let viewport = ImageViewportGeometry(imageSize: CGSize(width: 100, height: 80), containerSize: CGSize(width: 400, height: 400), viewport: ViewportState(), sizing: .fit)
+            let regions = (0..<count).map { index in
+                MagnifierRegion(rect: CGRect(x: 0.1, y: 0.1, width: index.isMultiple(of: 2) ? 0.6 : 0.3, height: 0.3), settings: MagnifierSettings(multipleRegions: true, placement: placement, factor: 4), number: index + 1)
+            }
+            let frames = MagnifierGeometry.frames(regions: regions, viewport: viewport)
+            let available = viewport.imageRect
+            #expect(frames.count == count)
+            for (index, frame) in frames.enumerated() {
+                #expect(available.insetBy(dx: -0.000001, dy: -0.000001).contains(frame))
+                for other in frames.dropFirst(index + 1) {
+                    let overlap = frame.intersection(other)
+                    #expect(overlap.isNull || overlap.width < 0.000001 || overlap.height < 0.000001)
+                }
+                let crop = MagnifierGeometry.rotatedCropSize(imageSize: viewport.imageSize, region: regions[index].rect, rotation: 0)!
+                #expect(abs(frame.width / frame.height - crop.width / crop.height) < 0.000001)
+            }
+            let first = frames[0]
+            if placement == .topRight || placement == .bottomRight { #expect(abs(first.maxX - available.maxX) < 0.000001) }
+            else { #expect(first.minX == available.minX) }
+            if placement == .bottomLeft || placement == .bottomRight { #expect(abs(first.maxY - available.maxY) < 0.000001) }
+            else { #expect(first.minY == available.minY) }
+        }
+    }
+}
+
+@Test @MainActor func multipleBelowPreviewsHaveMatchingWidthStackingAndExportFrames() throws {
+    let store = multiMagnifierStore()
+    store.presentation = PresentationSettings()
+    store.magnifier.placement = .below
+    let pane = store.panes[0]
+    store.setMagnifierRegion(CGRect(x: 0, y: 0, width: 0.5, height: 0.25), from: pane.id)
+    store.setMagnifierRegion(CGRect(x: 0.5, y: 0.5, width: 0.25, height: 0.5), from: pane.id)
+    let image = quadrantImage()
+    let geometry = store.presentationGeometry(viewportWidth: 800)
+    let specs = store.magnifierRegions(for: pane)
+    let viewport = ImageViewportGeometry(imageSize: CGSize(width: 100, height: 80), containerSize: geometry.imageSize, viewport: ViewportState(), sizing: .fit)
+    let frames = MagnifierGeometry.frames(regions: specs, viewport: viewport)
+    #expect(frames.count == 2 && frames[0].width == frames[1].width)
+    #expect(frames[1].minY == frames[0].maxY + 8)
+    #expect(geometry.magnifierHeight == frames[1].maxY - geometry.imageSize.height)
+    for placement in [MagnifierSettings.Placement.below, .topLeft] {
+        var regions = specs
+        for i in regions.indices { regions[i].settings.placement = placement }
+        let expected = MagnifierGeometry.frames(regions: regions, viewport: viewport)
+        let svg = try #require(SVGComparisonExporter.export(panes: [.init(id: pane.id, index: 0, title: "Multi", image: image, viewport: ViewportState(), magnifiers: regions)], geometry: geometry, settings: store.presentation))
+        let xml = try XMLDocument(xmlString: svg)
+        let images = try xml.nodes(forXPath: "//*[@data-role='magnified-image']")
+        #expect(images.count == 2)
+        #expect(try xml.nodes(forXPath: "//*[@data-role='source-number']").count == 2)
+        let clips = try xml.nodes(forXPath: "//*[local-name()='clipPath']").compactMap { ($0 as? XMLElement)?.attribute(forName: "id")?.stringValue }
+        #expect(Set(clips).count == clips.count)
+        for (node, frame) in zip(images, expected) {
+            let element = try #require(node as? XMLElement)
+            for (key, value) in [("x", frame.minX), ("y", frame.minY), ("width", frame.width), ("height", frame.height)] {
+                let exported = try #require(Double(element.attribute(forName: key)!.stringValue!))
+                #expect(abs(exported - value) < 0.0001)
+            }
+        }
+        #expect(ComparisonExportRenderer.renderPresentation(panes: [.init(title: "Multi", image: image, magnifiers: regions)], geometry: geometry, settings: store.presentation) != nil)
+    }
+}
+
+@Test @MainActor func nativeMultiRegionGesturesMoveResizePreviewAndDelete() throws {
+    _ = NSApplication.shared
+    let store = multiMagnifierStore()
+    let pane = store.panes[0]
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 320), styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    let canvas = ComparisonCanvasSurface(frame: CGRect(x: 0, y: 0, width: 400, height: 320))
+    window.contentView = canvas
+    canvas.image = NSImage(cgImage: quadrantImage(), size: CGSize(width: 100, height: 80))
+    canvas.sourceCGImage = quadrantImage()
+    canvas.imageSize = CGSize(width: 100, height: 80)
+    canvas.allowsMagnifierSelection = true
+    func refresh() {
+        canvas.magnifierSettings = store.magnifier
+        canvas.magnifierRegions = store.magnifierRegions(for: pane)
+        canvas.selectedMagnifierID = store.selectedMagnifierRegionID
+    }
+    canvas.onMagnifierRegionChange = { store.setMagnifierRegion($0, from: pane.id); refresh() }
+    canvas.onSelectMagnifier = { store.selectMagnifierRegion($0, from: pane.id) }
+    canvas.onEditMagnifier = { store.updateMagnifierRect($0, from: pane.id, rect: $1); refresh() }
+    canvas.onMoveMagnifier = { store.moveMagnifierPreview($0, from: pane.id, origin: $1); refresh() }
+    canvas.onDeleteMagnifier = { store.deleteSelectedMagnifierRegion(); refresh() }
+    canvas.onExitMagnifier = { store.magnifier.isEnabled = false }
+    func mouse(_ type: NSEvent.EventType, _ point: CGPoint) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(with: type, location: canvas.convert(point, to: nil), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+    func drag(_ from: CGPoint, _ to: CGPoint) throws {
+        canvas.mouseDown(with: try mouse(.leftMouseDown, from))
+        canvas.mouseDragged(with: try mouse(.leftMouseDragged, to))
+        canvas.mouseUp(with: try mouse(.leftMouseUp, to))
+    }
+    try drag(CGPoint(x: 40, y: 32), CGPoint(x: 80, y: 64))
+    try drag(CGPoint(x: 120, y: 96), CGPoint(x: 160, y: 128))
+    #expect(store.magnifierRegions(for: pane).count == 2)
+    let first = store.magnifierRegions(for: pane)[0]
+    try drag(CGPoint(x: 60, y: 48), CGPoint(x: 80, y: 80))
+    let moved = store.magnifierRegions(for: pane)[0]
+    #expect(moved.id == first.id && abs(moved.rect.minX - 0.15) < 0.000001 && abs(moved.rect.minY - 0.2) < 0.000001)
+    try drag(CGPoint(x: 100, y: 96), CGPoint(x: 120, y: 128))
+    let resized = store.magnifierRegions(for: pane)[0]
+    #expect(abs(resized.rect.width - 0.15) < 0.000001 && abs(resized.rect.height - 0.2) < 0.000001)
+    let viewport = ImageViewportGeometry(imageSize: canvas.imageSize, containerSize: canvas.bounds.size, viewport: canvas.viewport, sizing: .fit)
+    let frame = MagnifierGeometry.frames(regions: canvas.magnifierRegions, viewport: viewport)[0]
+    try drag(CGPoint(x: frame.midX, y: frame.midY), CGPoint(x: frame.midX - 60, y: frame.midY + 100))
+    #expect(store.magnifierRegions(for: pane)[0].previewOrigin != nil)
+    #expect(store.magnifierRegions(for: pane).count == 2)
+    let delete = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 51))
+    canvas.keyDown(with: delete)
+    #expect(store.magnifierRegions(for: pane).count == 1)
+    let escape = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 53))
+    canvas.keyDown(with: escape)
+    #expect(!store.magnifier.isEnabled && store.magnifierRegions(for: pane).count == 1)
+}
+
+
+@Test @MainActor func singleRegionCanBeReplacedWhenPreviewCoversEntireImage() throws {
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 160), styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    let canvas = ComparisonCanvasSurface(frame: CGRect(x: 0, y: 0, width: 200, height: 160))
+    window.contentView = canvas
+    canvas.image = NSImage(cgImage: quadrantImage(), size: CGSize(width: 100, height: 80))
+    canvas.sourceCGImage = quadrantImage()
+    canvas.imageSize = CGSize(width: 100, height: 80)
+    canvas.allowsMagnifierSelection = true
+    canvas.magnifierSettings = MagnifierSettings(isEnabled: true, factor: 4)
+    canvas.magnifierRegions = [.init(rect: CGRect(x: 0, y: 0, width: 1, height: 1), settings: canvas.magnifierSettings)]
+    var replacement: CGRect?
+    canvas.onMagnifierRegionChange = { replacement = $0 }
+    func event(_ type: NSEvent.EventType, _ point: CGPoint) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(with: type, location: canvas.convert(point, to: nil), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+    canvas.mouseDown(with: try event(.leftMouseDown, CGPoint(x: 20, y: 16)))
+    canvas.mouseDragged(with: try event(.leftMouseDragged, CGPoint(x: 60, y: 48)))
+    canvas.mouseUp(with: try event(.leftMouseUp, CGPoint(x: 60, y: 48)))
+    let rect = try #require(replacement)
+    #expect(abs(rect.minX - 0.1) < 0.000001 && abs(rect.minY - 0.1) < 0.000001)
+    #expect(abs(rect.width - 0.2) < 0.000001 && abs(rect.height - 0.2) < 0.000001)
 }

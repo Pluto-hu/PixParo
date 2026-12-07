@@ -377,3 +377,13 @@
 "magnifier.showBorder" = "Show magnified image border";
 
 "magnifier.showFactor" = "Show magnification";
+
+// Multiple magnifier regions
+"magnifier.mode" = "Selection mode";
+"magnifier.single" = "Single region";
+"magnifier.multiple" = "Multiple regions";
+"magnifier.current" = "Region %d";
+"magnifier.defaults" = "Defaults for new regions";
+"magnifier.delete" = "Delete selected region";
+"magnifier.multiHint" = "Drag to select. Drag an existing box to move it, or its corners to resize. Esc exits selection; Delete removes the selected region.";
+"magnifier.singleHint" = "Drag to replace the region. Option-drag an inset to move it. Drag box corners to resize; Esc exits selection.";

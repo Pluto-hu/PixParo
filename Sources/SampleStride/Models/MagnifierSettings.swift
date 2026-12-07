@@ -6,6 +6,7 @@ struct MagnifierSettings: Codable, Equatable, Sendable {
         var id: String { rawValue }
         var title: String { L10n.string("magnifier." + rawValue) }
     }
+    var multipleRegions = false
     var isEnabled = false
     var placement: Placement = .bottomRight
     var factor = 4.0
@@ -15,7 +16,7 @@ struct MagnifierSettings: Codable, Equatable, Sendable {
     var showsFactor = true
 
     private enum CodingKeys: String, CodingKey {
-        case isEnabled, placement, factor, sourceColor, borderColor, showsBorder, showsFactor
+        case isEnabled, placement, factor, sourceColor, borderColor, showsBorder, showsFactor, multipleRegions
     }
 
     func sanitized() -> Self {
@@ -37,8 +38,12 @@ struct MagnifierSettings: Codable, Equatable, Sendable {
 }
 
 struct MagnifierRegion: Equatable, Sendable {
-    let rect: CGRect // Normalized source-image coordinates, origin at top-left.
-    let settings: MagnifierSettings
+    var rect: CGRect // Normalized source-image coordinates, origin at top-left.
+    var settings: MagnifierSettings
+    var id = UUID()
+    var number = 1
+    var hasCustomStyle = false
+    var previewOrigin: CGPoint? = nil // Position within the available corner-placement range.
 }
 
 enum MagnifierGeometry {
@@ -63,7 +68,7 @@ enum MagnifierGeometry {
                           height: visible.width * cropSize.height / max(cropSize.width, 1))
         }
         let available = visibleImageRect ?? CGRect(origin: .zero, size: imageSize)
-        let margin = min(8, min(available.width, available.height) / 10)
+        let margin: CGFloat = 0
         let natural = CGSize(width: cropSize.width * mainScale * settings.factor, height: cropSize.height * mainScale * settings.factor)
         // Apply one scale to both axes. Independent width/height limits changed
         // the crop's aspect ratio and clipped away the edges of the selection.
@@ -93,6 +98,75 @@ enum MagnifierGeometry {
         guard let pixels = pixelRect(region: region, imageSize: imageSize) else { return nil }
         return rotation.isMultiple(of: 2) ? pixels.size : CGSize(width: pixels.height, height: pixels.width)
     }
+
+    /// All live and exported previews share this layout. Insets pack in rows
+    /// from the chosen corner; one uniform reduction prevents overlap/cropping.
+    static func frames(regions: [MagnifierRegion], viewport: ImageViewportGeometry) -> [CGRect] {
+        guard !regions.isEmpty else { return [] }
+        let available = viewport.imageRect.intersection(CGRect(origin: .zero, size: viewport.containerSize))
+        guard !available.isNull, available.width > 0, available.height > 0 else { return regions.map { _ in .zero } }
+        let sizes = regions.map {
+            rotatedCropSize(imageSize: viewport.imageSize, region: $0.rect, rotation: viewport.viewport.rotationQuarterTurns) ?? CGSize(width: 1, height: 1)
+        }
+        if regions[0].settings.placement == .below {
+            var y = viewport.containerSize.height + 8
+            return sizes.map { size in
+                let height = available.width * size.height / max(size.width, 1)
+                defer { y += height + 8 }
+                return CGRect(x: available.minX, y: y, width: available.width, height: height)
+            }
+        }
+        let natural = zip(regions, sizes).map { region, size in
+            CGSize(width: size.width * viewport.scale * region.settings.factor,
+                   height: size.height * viewport.scale * region.settings.factor)
+        }
+        func pack(_ scale: CGFloat) -> [CGRect]? {
+            // The gap scales too, so even many previews can fit without overlap.
+            let gap = min(4, 4 * scale)
+            var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
+            var frames: [CGRect] = []
+            for size in natural {
+                let w = size.width * scale, h = size.height * scale
+                if w > available.width || h > available.height { return nil }
+                if x > 0 && x + w > available.width { x = 0; y += rowHeight + gap; rowHeight = 0 }
+                if y + h > available.height { return nil }
+                frames.append(CGRect(x: x, y: y, width: w, height: h))
+                x += w + gap; rowHeight = max(rowHeight, h)
+            }
+            return frames
+        }
+        var packed = pack(1)
+        if packed == nil {
+            var low: CGFloat = 0, high: CGFloat = 1
+            for _ in 0..<50 {
+                let middle = (low + high) / 2
+                if pack(middle) != nil { low = middle } else { high = middle }
+            }
+            packed = pack(low)
+        }
+        let placement = regions[0].settings.placement
+        let right = placement == .topRight || placement == .bottomRight
+        let bottom = placement == .bottomLeft || placement == .bottomRight
+        return zip(regions, packed ?? regions.map { _ in .zero }).map { region, frame in
+            if let origin = region.previewOrigin {
+                return CGRect(x: available.minX + origin.x * max(0, available.width - frame.width),
+                              y: available.minY + origin.y * max(0, available.height - frame.height), width: frame.width, height: frame.height)
+            }
+            return CGRect(x: right ? available.maxX - frame.maxX : available.minX + frame.minX,
+                          y: bottom ? available.maxY - frame.maxY : available.minY + frame.minY, width: frame.width, height: frame.height)
+        }
+    }
+
+    static func automaticColor(number: Int) -> CaptionColor {
+        // Golden-angle hues retain their identity when earlier regions are deleted.
+        let hue = (0.085 + Double(max(0, number - 1)) * 0.38196601125).truncatingRemainder(dividingBy: 1) * 6
+        let c = 0.9, x = 0.9 * (1 - abs(hue.truncatingRemainder(dividingBy: 2) - 1)), m = 0.08
+        let rgb: (Double, Double, Double)
+        switch Int(hue) { case 0: rgb = (c,x,0); case 1: rgb = (x,c,0); case 2: rgb = (0,c,x)
+        case 3: rgb = (0,x,c); case 4: rgb = (x,0,c); default: rgb = (c,0,x) }
+        return CaptionColor(red: rgb.0 + m, green: rgb.1 + m, blue: rgb.2 + m)
+    }
+
     static func labelFontSize(frame: CGRect) -> CGFloat { min(11, max(1, min(frame.height * 0.3, frame.width * 0.2))) }
     static func labelInset(frame: CGRect) -> CGFloat { min(4, min(frame.width, frame.height) * 0.1) }
 }
@@ -101,6 +175,7 @@ extension MagnifierSettings {
     init(from decoder: Decoder) throws {
         self.init()
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        multipleRegions = try values.decodeIfPresent(Bool.self, forKey: .multipleRegions) ?? false
         isEnabled = try values.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? false
         placement = try values.decodeIfPresent(Placement.self, forKey: .placement) ?? .bottomRight
         factor = try values.decodeIfPresent(Double.self, forKey: .factor) ?? 4

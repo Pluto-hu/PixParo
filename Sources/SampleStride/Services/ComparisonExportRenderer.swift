@@ -14,7 +14,7 @@ enum ComparisonExportRenderer {
         let title: String
         let image: CGImage?
         var viewport = ViewportState()
-        var magnifier: MagnifierRegion? = nil
+        var magnifiers: [MagnifierRegion] = []
     }
 
     /// Uses the same geometry and single-line caption band as the live comparison.
@@ -39,21 +39,19 @@ enum ComparisonExportRenderer {
                     let rotated = ComparisonExportViewportRenderer.rasterizedImage(image, rotationQuarterTurns: pane.viewport.rotationQuarterTurns) ?? image
                     let rect = viewport.imageRect
                     drawPaneImage(rotated, in: CGRect(x: x + rect.minX, y: top - rect.maxY, width: rect.width, height: rect.height))
-                    if let spec = pane.magnifier {
+                    for spec in pane.magnifiers {
                         let source = viewport.sourceRectInView(spec.rect)
-                        MagnifierRenderer.color(spec.settings.sourceColor).setStroke()
-                        let path = NSBezierPath(rect: CGRect(x: x + source.minX, y: top - source.maxY, width: source.width, height: source.height))
-                        path.lineWidth = 1.5
-                        path.stroke()
+                        MagnifierRenderer.drawSource(CGRect(x: x + source.minX, y: top - source.maxY, width: source.width, height: source.height), settings: spec.settings, number: spec.settings.multipleRegions ? spec.number : nil)
                     }
                 }
                 NSGraphicsContext.restoreGraphicsState()
-                if let image = pane.image, let spec = pane.magnifier,
-                   let crop = MagnifierRenderer.crop(image, region: spec.rect, rotation: pane.viewport.rotationQuarterTurns) {
+                if let image = pane.image {
                     let viewport = ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: geometry.imageSize, viewport: pane.viewport, sizing: settings.sizing)
-                    let visible = viewport.imageRect.intersection(CGRect(origin: .zero, size: geometry.imageSize))
-                    let frame = MagnifierGeometry.previewFrame(imageSize: geometry.imageSize, cropSize: CGSize(width: crop.width, height: crop.height), mainScale: viewport.scale, settings: spec.settings, visibleImageRect: visible)
-                    MagnifierRenderer.drawPreview(crop, frame: CGRect(x: x + frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height), mainScale: viewport.scale, settings: spec.settings)
+                    let frames = MagnifierGeometry.frames(regions: pane.magnifiers, viewport: viewport)
+                    for (spec, frame) in zip(pane.magnifiers, frames) {
+                        guard let crop = MagnifierRenderer.crop(image, region: spec.rect, rotation: pane.viewport.rotationQuarterTurns) else { continue }
+                        MagnifierRenderer.drawPreview(crop, frame: CGRect(x: x + frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height), mainScale: viewport.scale, settings: spec.settings, number: spec.settings.multipleRegions ? spec.number : nil)
+                    }
                 }
                 if geometry.captionHeight > 0 {
                     let rect = CGRect(x: x, y: imageRect.minY - geometry.magnifierHeight - geometry.captionHeight, width: imageRect.width, height: geometry.captionHeight)

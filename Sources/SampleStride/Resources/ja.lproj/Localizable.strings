@@ -357,3 +357,13 @@
 "magnifier.showBorder" = "拡大画像の枠を表示";
 
 "magnifier.showFactor" = "拡大倍率を表示";
+
+// Multiple magnifier regions
+"magnifier.mode" = "選択モード";
+"magnifier.single" = "単一範囲";
+"magnifier.multiple" = "複数範囲";
+"magnifier.current" = "範囲 %d";
+"magnifier.defaults" = "新しい範囲の既定設定";
+"magnifier.delete" = "選択中の範囲を削除";
+"magnifier.multiHint" = "ドラッグで範囲を選択。既存の枠をドラッグして移動、角をドラッグしてサイズ変更。Escで選択を終了、Deleteで選択中の範囲を削除。";
+"magnifier.singleHint" = "ドラッグで範囲を置き換えます。Optionを押しながら拡大画像をドラッグして移動。角をドラッグしてサイズ変更、Escで選択を終了。";
