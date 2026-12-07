@@ -9,6 +9,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             WorkspaceToolbar(
                 store: store,
+                settingsController: settingsController,
                 onOpenAdvancedSettings: { showingAdvancedSettings = true }
             )
             .fixedSize(horizontal: false, vertical: true)
@@ -34,6 +35,7 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .id(settingsController.language.rawValue)
+        .onChange(of: settingsController.language) { _, _ in store.refreshLocalizedStatus() }
         .background(Color(nsColor: .windowBackgroundColor))
         .task {
             store.tryOpenLastSessionOnLaunch()
@@ -70,7 +72,7 @@ private struct AdvancedSettingsView: View {
 
                 Picker(L10n.string("settings.language"), selection: $settingsController.language) {
                     ForEach(AppLanguage.allCases) { language in
-                        L10n.text(language.titleKey).tag(language)
+                        Text(language.selectionTitle).tag(language)
                     }
                 }
 

@@ -72,6 +72,16 @@ enum AppLanguage: String, CaseIterable, Identifiable {
         }
     }
 
+    static let quickChoices: [AppLanguage] = [.system, .chinese, .english]
+
+    var selectionTitle: String {
+        switch self {
+        case .english: "English"
+        case .chinese: "简体中文"
+        default: L10n.string(titleKey)
+        }
+    }
+
     var locale: Locale {
         switch self {
         case .system:
@@ -166,14 +176,14 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 final class AppSettingsController {
     var theme: AppTheme {
         didSet {
-            UserDefaults.standard.set(theme.rawValue, forKey: Self.themeKey)
+            defaults.set(theme.rawValue, forKey: Self.themeKey)
         }
     }
 
     var language: AppLanguage {
         didSet {
-            UserDefaults.standard.set(language.rawValue, forKey: Self.languageKey)
-            Self.applyBundleLanguagePreference(language)
+            defaults.set(language.rawValue, forKey: Self.languageKey)
+            Self.applyBundleLanguagePreference(language, defaults: defaults)
         }
     }
 
@@ -181,14 +191,16 @@ final class AppSettingsController {
     private(set) var canManageAutoUpdate = false
     private(set) var canCheckForUpdates = false
 
+    @ObservationIgnored private let defaults: UserDefaults
     private weak var updater: SPUUpdater?
     private var canCheckObservation: NSKeyValueObservation?
     private var automaticChecksObservation: NSKeyValueObservation?
 
-    init(updater: SPUUpdater?) {
-        theme = AppTheme(rawValue: UserDefaults.standard.string(forKey: Self.themeKey) ?? "") ?? .system
-        language = AppLanguage(rawValue: UserDefaults.standard.string(forKey: Self.languageKey) ?? "") ?? .system
-        Self.applyBundleLanguagePreference(language)
+    init(updater: SPUUpdater?, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        theme = AppTheme(rawValue: defaults.string(forKey: Self.themeKey) ?? "") ?? .system
+        language = AppLanguage(rawValue: defaults.string(forKey: Self.languageKey) ?? "") ?? .system
+        Self.applyBundleLanguagePreference(language, defaults: defaults)
 
         connectToUpdater(updater)
     }
@@ -248,11 +260,11 @@ final class AppSettingsController {
         }
     }
 
-    private static func applyBundleLanguagePreference(_ language: AppLanguage) {
+    private static func applyBundleLanguagePreference(_ language: AppLanguage, defaults: UserDefaults) {
         if let languages = language.bundleLanguagePreferences {
-            UserDefaults.standard.set(languages, forKey: "AppleLanguages")
+            defaults.set(languages, forKey: "AppleLanguages")
         } else {
-            UserDefaults.standard.removeObject(forKey: "AppleLanguages")
+            defaults.removeObject(forKey: "AppleLanguages")
         }
     }
 

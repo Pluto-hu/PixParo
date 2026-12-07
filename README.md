@@ -16,6 +16,10 @@ bash scripts/run-debug-app.sh
 
 Builds and opens `dist/SampleStride-Debug.app`. Alternatively run `swift run SampleStride`. Automatic updates remain disabled until a SampleStride update feed is configured. Build products and `dist/` are ignored by Git.
 
+## Interface language
+
+Use **中 / EN** at the right of the toolbar, or **Language / 语言** in the menu bar, to select **简体中文**, **English**, or the system language. Changes apply immediately and persist across launches; loaded datasets, images, and layout stay intact. The gear settings also include the language picker.
+
 ## Browse datasets
 
 Use **Datasets** in the toolbar or menu:

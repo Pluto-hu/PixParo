@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WorkspaceToolbar: View {
     var store: WorkspaceStore
+    @Bindable var settingsController: AppSettingsController
     let onOpenAdvancedSettings: () -> Void
     @State private var showsLayout = false
     @State private var showsScale = false
@@ -162,6 +163,20 @@ struct WorkspaceToolbar: View {
 
     private var appGroup: some View {
         HStack(spacing: 2) {
+            Menu {
+                Picker(L10n.string("settings.language"), selection: $settingsController.language) {
+                    ForEach(AppLanguage.quickChoices) { language in
+                        Text(language.selectionTitle).tag(language)
+                    }
+                }
+            } label: {
+                Text("中 / EN").font(.callout.weight(.medium))
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .help("Language / 语言")
+            .accessibilityLabel("Language / 语言")
+
             Button(action: onOpenAdvancedSettings) {
                 toolbarLabel("gearshape")
             }

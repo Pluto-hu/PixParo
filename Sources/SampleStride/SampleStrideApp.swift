@@ -41,6 +41,13 @@ struct SampleStrideApp: App {
         }
         .windowResizability(.contentMinSize)
         .commands {
+            CommandMenu("Language / 语言") {
+                Picker(L10n.string("settings.language"), selection: $settingsController.language) {
+                    ForEach(AppLanguage.quickChoices) { language in
+                        Text(language.selectionTitle).tag(language)
+                    }
+                }
+            }
             CommandMenu(L10n.string("dataset.title")) {
                 Button(L10n.string("dataset.open_sequential"), action: workspaceStore.dataset.openSequential)
                 Button(L10n.string("dataset.open_auto"), action: workspaceStore.dataset.openAutomatic)

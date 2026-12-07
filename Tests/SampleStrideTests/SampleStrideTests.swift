@@ -192,7 +192,7 @@ import Testing
         paneTitle: "Pane 2"
     )
 
-    #expect(lines == ["Pane 2", "6000 x 4000", "Standard"])
+    #expect(lines == ["Pane 2", "6000 x 4000", L10n.string("inspector.pipeline.standard")])
 }
 
 @Test func paneOpticsByPathEncodesForSessions() async throws {

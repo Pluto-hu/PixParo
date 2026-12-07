@@ -5,16 +5,20 @@ enum L10n {
     private static let languageKey = "app.language"
 
     static func string(_ key: String) -> String {
-        if key.hasPrefix("dataset.") {
-            let value = NSLocalizedString(key, tableName: "Dataset", bundle: bundle, comment: "")
-            if value != key { return value }
-            // Dataset browsing currently has English and Simplified Chinese translations.
-            if let path = Bundle.module.path(forResource: "en", ofType: "lproj"), let english = Bundle(path: path) {
-                return NSLocalizedString(key, tableName: "Dataset", bundle: english, comment: "")
+        string(key, language: selectedLanguage)
+    }
+
+    static func string(_ key: String, language: AppLanguage) -> String {
+        let localized = resourceBundle(for: language)
+        // Dataset keys can live in Dataset.strings or Localizable.strings.
+        let tables = key.hasPrefix("dataset.") ? ["Dataset", "Localizable"] : ["Localizable"]
+        for candidate in [localized, resourceBundle(for: .english)] {
+            for table in tables {
+                let value = candidate.localizedString(forKey: key, value: nil, table: table)
+                if value != key { return value }
             }
-            return key
         }
-        return NSLocalizedString(key, tableName: "Localizable", bundle: bundle, comment: "")
+        return key
     }
 
     static func string(_ key: String, _ arguments: CVarArg...) -> String {
@@ -30,28 +34,26 @@ enum L10n {
         LocalizedStringKey(key)
     }
 
-    private static var bundle: Bundle {
-        guard
-            let localization = selectedLocalization,
-            let path = Bundle.module.path(forResource: localization, ofType: "lproj"),
-            let bundle = Bundle(path: path)
-        else {
-            return .module
-        }
+    private static var bundle: Bundle { resourceBundle(for: selectedLanguage) }
 
+    private static func resourceBundle(for language: AppLanguage) -> Bundle {
+        let identifier: String?
+        if language == .system {
+            // Read the system preference, independent of this app's AppleLanguages override.
+            let preferences = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?["AppleLanguages"] as? [String] ?? Locale.preferredLanguages
+            identifier = Bundle.preferredLocalizations(from: Bundle.module.localizations, forPreferences: preferences).first
+        } else { identifier = language.resourceLocalizationIdentifier }
+        // SwiftPM normalizes zh-Hans.lproj to zh-hans.lproj in the built bundle.
+        guard let identifier,
+              let path = Bundle.module.path(forResource: identifier, ofType: "lproj")
+                ?? Bundle.module.path(forResource: identifier.lowercased(), ofType: "lproj"),
+              let bundle = Bundle(path: path) else { return .module }
         return bundle
     }
 
-    private static var locale: Locale {
-        guard let localization = selectedLocalization else {
-            return .autoupdatingCurrent
-        }
+    private static var locale: Locale { selectedLanguage.locale }
 
-        return Locale(identifier: localization)
-    }
-
-    private static var selectedLocalization: String? {
-        let language = AppLanguage(rawValue: UserDefaults.standard.string(forKey: languageKey) ?? "") ?? .system
-        return language.resourceLocalizationIdentifier
+    private static var selectedLanguage: AppLanguage {
+        AppLanguage(rawValue: UserDefaults.standard.string(forKey: languageKey) ?? "") ?? .system
     }
 }

@@ -155,6 +155,22 @@ final class WorkspaceStore {
     }
 
 
+    func refreshLocalizedStatus() {
+        if dataset.isScanning {
+            statusMessage = L10n.string("dataset.scanning")
+        } else if isDatasetLoading, let sample = dataset.current {
+            statusMessage = L10n.string("dataset.loading_sample", sample.name)
+        } else if dataset.isActive, let sample = dataset.current {
+            statusMessage = L10n.string("dataset.current_sample", dataset.position + 1, dataset.samples.count, sample.name)
+        } else if dataset.isActive {
+            statusMessage = L10n.string("dataset.no_samples")
+        } else if let image = activePane?.loadedImage {
+            statusMessage = L10n.string(image.isPreview ? "status.loaded_preview" : "status.loaded_file", image.metadata.fileName)
+        } else {
+            statusMessage = L10n.string("status.open_images")
+        }
+    }
+
     var visiblePanes: [ImagePaneState] {
         let count = dataset.isActive ? (displayedDatasetPaneCount ?? (dataset.configuration.serial ? 1 : dataset.configuration.sources.count)) : layout.paneCount
         return Array(panes.prefix(count))

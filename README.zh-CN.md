@@ -14,6 +14,10 @@ bash scripts/run-debug-app.sh
 
 脚本构建并打开 `dist/SampleStride-Debug.app`。也可使用 `swift run SampleStride`。尚未配置 SampleStride 更新源，自动更新暂不启用。
 
+## 界面语言
+
+点击工具栏右侧的 **中 / EN**，或菜单栏 **Language / 语言**，选择 **简体中文**、**English** 或跟随系统。切换立即生效，无需重启；会记住选择，不影响已打开的数据集、图像和排版。齿轮设置中的“语言”也可切换。
+
 ## 打开数据集
 
 工具栏或菜单中的“数据集”提供四种入口：
