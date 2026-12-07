@@ -337,3 +337,5 @@
 "status.loading_file" = "Loading %@...";
 "status.loaded_preview" = "Loaded %@ using a preview pipeline.";
 "status.loaded_file" = "Loaded %@.";
+
+"dataset.still_displaying" = "Still displaying: %@";

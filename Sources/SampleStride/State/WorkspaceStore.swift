@@ -97,11 +97,18 @@ final class WorkspaceStore {
 
     let dataset = DatasetBrowser()
     private var datasetLoadTask: Task<Void, Never>?
+    private var datasetPrefetchTask: Task<Void, Never>?
+    private var datasetCacheResetTask: Task<Void, Never>?
+    private var datasetIndexRevision: UUID?
+    private var displayedDatasetPaneCount: Int?
+    private(set) var isDatasetLoading = false
+    private(set) var displayedSampleName: String?
+    private var histogramTask: Task<Void, Never>?
     private var datasetRevision = UUID()
     private var didRestoreOnLaunch = false
     let panes: [ImagePaneState]
 
-    private let imageLoader = ImageLoader.shared
+    private let imageLoader: ImageLoader
     private let imageAdjustmentRenderer = ImageAdjustmentRenderer.shared
     private let imageAnalysisRenderer = ImageAnalysisRenderer.shared
     private let twoPaneAnalysisRenderer = TwoPaneAnalysisRenderer.shared
@@ -120,7 +127,8 @@ final class WorkspaceStore {
     private var pendingAdjustments: ComparisonAdjustments?
     private var isAdjustmentCommitScheduled = false
 
-    init() {
+    init(imageLoader: ImageLoader = .shared) {
+        self.imageLoader = imageLoader
         panes = (0..<6).map { ImagePaneState(slot: $0) }
         activePaneID = panes.first?.id
         var initial = ComparisonAdjustments()
@@ -138,7 +146,7 @@ final class WorkspaceStore {
         dataset.onConfiguration = { [weak self] in self?.scheduleWorkspaceSnapshotSave() }
         dataset.canAdvance = { [weak self] in
             guard let self else { return false }
-            return !self.visiblePanes.contains { $0.loadState == .loading }
+            return !self.isDatasetLoading && !self.visiblePanes.contains { $0.loadState == .loading }
         }
 
         if restoredAutosave {
@@ -148,7 +156,7 @@ final class WorkspaceStore {
 
 
     var visiblePanes: [ImagePaneState] {
-        let count = dataset.isActive ? (dataset.configuration.serial ? 1 : dataset.configuration.sources.count) : layout.paneCount
+        let count = dataset.isActive ? (displayedDatasetPaneCount ?? (dataset.configuration.serial ? 1 : dataset.configuration.sources.count)) : layout.paneCount
         return Array(panes.prefix(count))
     }
 
@@ -769,6 +777,7 @@ final class WorkspaceStore {
     }
 
     func exportComparisonToFile() {
+        guard !isDatasetLoading else { return }
         let geometry = presentationGeometry(viewportWidth: comparisonCanvasSize.width)
         let displayed = visiblePanes[geometry.range(page: layoutPage, paneCount: visiblePanes.count)]
         guard displayed.contains(where: { $0.loadedImage != nil }) else {
@@ -1046,9 +1055,8 @@ final class WorkspaceStore {
         }
 
         Task {
-            await ImageDecodeRenderer.shared.invalidate(url: url)
             do {
-                let image = try await imageLoader.loadImage(from: url)
+                let image = try await imageLoader.loadImage(from: url, policy: .reload)
                 await MainActor.run { [weak self] in
                     guard let self, pane.loadToken == loadToken else {
                         return
@@ -1203,6 +1211,9 @@ final class WorkspaceStore {
                 let revision = revisions[pane.id] ?? 0
                 let isActivePane = pane.id == activePane?.id
 
+                let histogram = isActivePane ? await Task.detached(priority: .utility) {
+                    HistogramComputer.compute(from: finalImage)
+                }.value : nil
                 await MainActor.run { [weak self] in
                     guard let self else {
                         return
@@ -1215,7 +1226,6 @@ final class WorkspaceStore {
                         return
                     }
 
-                    let histogram = isActivePane ? HistogramComputer.compute(from: finalImage) : nil
                     publishPaneRenderUpdate(
                         pane: pane,
                         renderedImage: finalImage,
@@ -1416,10 +1426,18 @@ final class WorkspaceStore {
     }
 
     private func refreshActiveHistogram() {
-        let cgImage = activePane?.renderedCGImage ?? activePane?.loadedImage?.cgImage
-        let histogram = cgImage.map { HistogramComputer.compute(from: $0) }
-        publishOnNextMainTurn { [weak self] in
-            self?.activeHistogram = histogram
+        histogramTask?.cancel()
+        guard let pane = activePane, let image = pane.renderedCGImage ?? pane.loadedImage?.cgImage else {
+            activeHistogram = nil
+            return
+        }
+        let token = pane.loadToken, revision = pane.adjustmentRevision
+        histogramTask = Task { [weak self] in
+            let histogram = await Task.detached(priority: .utility) { HistogramComputer.compute(from: image) }.value
+            guard let self, !Task.isCancelled, self.activePane?.id == pane.id,
+                  pane.loadToken == token, pane.adjustmentRevision == revision,
+                  pane.renderedCGImage === image || (pane.renderedCGImage == nil && pane.loadedImage?.cgImage === image) else { return }
+            self.activeHistogram = histogram
         }
     }
 
@@ -1555,9 +1573,11 @@ final class WorkspaceStore {
             pane.renderedCGImage = renderedImage
             adjustedImageCache[pane.id] = adjustedCacheImage
 
-            if resampleReadout {
+            if resampleReadout, self.activePane?.id == pane.id {
                 activeHistogram = histogram
                 resampleActivePixelReadout()
+            } else if self.activePane?.id == pane.id {
+                refreshActiveHistogram()
             }
         }
     }
@@ -1685,16 +1705,99 @@ extension WorkspaceStore {
         return configuration
     }
 
-    /// A sample is committed as a group. No cross-image analysis can see mixed samples.
+    /// Keep the displayed group intact until every requested pane has finished.
     private func loadDatasetSample() {
         datasetLoadTask?.cancel()
+        datasetPrefetchTask?.cancel()
         datasetRevision = UUID()
         let revision = datasetRevision
+        if datasetIndexRevision != dataset.indexRevision {
+            datasetIndexRevision = dataset.indexRevision
+            let previousReset = datasetCacheResetTask
+            datasetCacheResetTask = Task { [imageLoader] in
+                await previousReset?.value
+                await imageLoader.clear()
+            }
+        }
         persistOpticsForActivePane()
         let viewports = dataset.configuration.viewports ?? panes.map(\.viewport)
-        dataset.configuration.viewports = nil
+        let preserveViewport = dataset.configuration.preserveViewport
+        guard dataset.isActive else {
+            isDatasetLoading = false
+            displayedSampleName = nil
+            displayedDatasetPaneCount = nil
+            clearDatasetPanes(viewports: viewports, preserve: preserveViewport)
+            scheduleWorkspaceSnapshotSave()
+            return
+        }
+        let sources = dataset.configuration.sources
+        guard let sample = dataset.current else {
+            isDatasetLoading = dataset.isScanning
+            if !dataset.isScanning {
+                displayedSampleName = nil
+                displayedDatasetPaneCount = dataset.configuration.serial ? 1 : sources.count
+                clearDatasetPanes(viewports: viewports, preserve: preserveViewport)
+                for pane in visiblePanes { pane.loadState = .missing(L10n.string("dataset.no_samples")) }
+            }
+            statusMessage = L10n.string(dataset.isScanning ? "dataset.scanning" : "dataset.no_samples")
+            return
+        }
+        let displaying = dataset.configuration.serial ? sources.filter { sample.paths[$0.id] != nil } : sources
+        let requests = displaying.enumerated().compactMap { slot, source -> (Int, URL)? in
+            sample.paths[source.id].map { (slot, URL(fileURLWithPath: $0)) }
+        }
+        isDatasetLoading = true
+        statusMessage = L10n.string("dataset.loading_sample", sample.name)
+        let reset = datasetCacheResetTask
+        datasetLoadTask = Task { [weak self, imageLoader] in
+            await reset?.value
+            guard !Task.isCancelled else { return }
+            await imageLoader.setWorkingSet(requests.map { $0.1 })
+            let results = await withTaskGroup(of: DatasetImageResult.self, returning: [DatasetImageResult].self) { group in
+                for (slot, url) in requests {
+                    group.addTask {
+                        do {
+                            let image = try await imageLoader.loadImage(from: url)
+                            try Task.checkCancellation()
+                            return DatasetImageResult(slot: slot, image: image, error: nil)
+                        } catch { return DatasetImageResult(slot: slot, image: nil, error: error.localizedDescription) }
+                    }
+                }
+                var results: [DatasetImageResult] = []
+                for await result in group { results.append(result) }
+                return results
+            }
+            guard let self, !Task.isCancelled, self.datasetRevision == revision else { return }
+            self.dataset.configuration.viewports = nil
+            self.clearDatasetPanes(viewports: viewports, preserve: preserveViewport)
+            self.displayedDatasetPaneCount = displaying.count
+            self.layout = ComparisonLayout.bestFit(forPaneCount: displaying.count)
+            for (slot, source) in displaying.enumerated() {
+                self.panes[slot].sourceName = source.name
+                self.panes[slot].loadState = .missing(L10n.string("dataset.missing", sample.name))
+            }
+            for result in results {
+                let pane = self.panes[result.slot]
+                if let image = result.image {
+                    pane.loadedImage = image
+                    pane.renderedCGImage = image.cgImage
+                    pane.loadState = .ready
+                } else { pane.loadState = .failed(result.error ?? L10n.string("dataset.offline")) }
+            }
+            self.displayedSampleName = sample.name
+            self.isDatasetLoading = false
+            self.loadOpticsForActivePane()
+            self.applyAdjustmentsToLoadedPanes()
+            self.statusMessage = L10n.string("dataset.current_sample", self.dataset.position + 1, self.dataset.samples.count, sample.name)
+            self.scheduleWorkspaceSnapshotSave()
+            self.prefetchDatasetNeighbors()
+        }
+    }
+
+    private func clearDatasetPanes(viewports: [ViewportState], preserve: Bool) {
+        histogramTask?.cancel()
         for (index, pane) in panes.enumerated() {
-            pane.viewport = dataset.configuration.preserveViewport && viewports.indices.contains(index) ? viewports[index] : ViewportState()
+            pane.viewport = preserve && viewports.indices.contains(index) ? viewports[index] : ViewportState()
             pane.loadToken = UUID()
             pane.adjustmentRevision += 1
             pane.loadedImage = nil
@@ -1706,68 +1809,22 @@ extension WorkspaceStore {
         activeHistogram = nil
         clearPixelReadout()
         updateBlinkTimer()
-        guard dataset.isActive else { scheduleWorkspaceSnapshotSave(); return }
+    }
+
+    private func prefetchDatasetNeighbors() {
+        let position = dataset.position
+        let samples = dataset.samples
         let sources = dataset.configuration.sources
-        layout = ComparisonLayout.bestFit(forPaneCount: dataset.configuration.serial ? 1 : sources.count)
-        let sample = dataset.current
-        let displaying = dataset.configuration.serial
-            ? sources.filter { sample?.paths[$0.id] != nil }
-            : sources
-        var requests: [(Int, URL)] = []
-        for (slot, source) in displaying.enumerated() {
-            let pane = panes[slot]
-            pane.sourceName = source.name
-            guard let sample else {
-                pane.loadState = dataset.isScanning ? .loading : .missing(L10n.string("dataset.no_samples"))
-                continue
-            }
-            if let path = sample.paths[source.id] {
-                pane.loadState = .loading
-                requests.append((slot, URL(fileURLWithPath: path)))
-            } else {
-                pane.loadState = .missing(L10n.string("dataset.missing", sample.name))
-            }
+        let urls = [position + 1, position - 1].filter { samples.indices.contains($0) }.flatMap { index in
+            sources.compactMap { source in samples[index].paths[source.id].map { URL(fileURLWithPath: $0) } }
         }
-        scheduleWorkspaceSnapshotSave()
-        guard let sample else {
-            statusMessage = L10n.string(dataset.isScanning ? "dataset.scanning" : "dataset.no_samples")
-            return
-        }
-        statusMessage = L10n.string("dataset.loading_sample", sample.name)
-        datasetLoadTask = Task { [weak self, requests] in
-            let results = await withTaskGroup(of: DatasetImageResult.self, returning: [DatasetImageResult].self) { group in
-                for (slot, url) in requests {
-                    group.addTask {
-                        do {
-                            try Task.checkCancellation()
-                            let image = try await ImageLoader.shared.loadImage(from: url)
-                            try Task.checkCancellation()
-                            return DatasetImageResult(slot: slot, image: image, error: nil)
-                        }
-                        catch { return DatasetImageResult(slot: slot, image: nil, error: error.localizedDescription) }
-                    }
-                }
-                var results: [DatasetImageResult] = []
-                for await result in group { results.append(result) }
-                return results
-            }
-            guard let self, !Task.isCancelled, self.datasetRevision == revision else { return }
-            for result in results {
-                let pane = self.panes[result.slot]
-                if let image = result.image {
-                    pane.loadedImage = image
-                    pane.renderedCGImage = image.cgImage
-                    pane.loadState = .ready
-                } else {
-                    pane.loadState = .failed(result.error ?? L10n.string("dataset.offline"))
-                }
-            }
-            self.loadOpticsForActivePane()
-            self.applyAdjustmentsToLoadedPanes()
-            self.statusMessage = L10n.string("dataset.current_sample", self.dataset.position + 1, self.dataset.samples.count, sample.name)
-            self.scheduleWorkspaceSnapshotSave()
+        let images = visiblePanes.compactMap { $0.loadedImage?.cgImage }
+        let estimatedBytes = images.map { $0.bytesPerRow * $0.height }.max() ?? 4 * 1024 * 1024
+        datasetPrefetchTask = Task { [imageLoader] in
+            await imageLoader.prefetch(urls, estimatedImageBytes: estimatedBytes)
         }
     }
+
 }
 
 private struct DatasetImageResult: Sendable {

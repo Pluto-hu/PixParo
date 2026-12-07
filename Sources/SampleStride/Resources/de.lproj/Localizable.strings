@@ -317,3 +317,5 @@
 "inspector.section.reset_option_hint" = "Option+Zurücksetzen aktiviert den Abschnitt wieder.";
 "optics.lens_profile_estimate" = "Schätzt Verzeichnung, Vignettierung und Farbsäume (Schieberegler addieren).";
 "tone_curve.channel.label" = "Kanal";
+
+"dataset.still_displaying" = "Noch angezeigt: %@";

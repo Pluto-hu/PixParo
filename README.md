@@ -38,6 +38,14 @@ The sidebar supports source ordering/removal, adding folders, relocating disconn
 
 The bottom bar provides previous/next, sample number, a position slider, and automatic playback. Playback follows the most recent navigation direction and stops at the end. Use **⌘[ / ⌘]** to navigate and **Esc** to pause. The interval is in seconds (0.1–60). **⌥⌘O** opens automatic source discovery.
 
+## NFS and remote folders
+
+A shared LRU stores complete decoded images and metadata in memory, with a budget of 1/32 of physical RAM capped at 256 MiB and 128 entries. Live panes and rendering buffers are additional memory. Adjacent samples are prefetched in both directions after each committed sample. At most three file loads run concurrently, with one speculative load. No disk cache or full-dataset download is created.
+
+The previous group stays visible with an explicit loading/displayed-sample notice until the next group is committed together. Export is disabled during the transition; histograms compute in the background. First visits, uncached jumps, and images exceeding the budget still need remote reads.
+
+Fresh hits avoid filesystem access for 30 seconds; later access checks file size and modification time. After changing files on the server, use the sidebar rescan button to clear the cache and reload immediately.
+
 ## Workspaces and comparison
 
 - Save/open `.samplestride` workspaces using **⇧⌘S / ⇧⌘O**. Source paths, matching rules, current sample, viewports, adjustments, and layout are retained.

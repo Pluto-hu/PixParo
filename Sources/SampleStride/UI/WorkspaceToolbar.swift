@@ -57,6 +57,7 @@ struct WorkspaceToolbar: View {
             }
             .buttonStyle(.plain)
             .help(L10n.string("toolbar.export_comparison"))
+            .disabled(store.isDatasetLoading)
         }
     }
 

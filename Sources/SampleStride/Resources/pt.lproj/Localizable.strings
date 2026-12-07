@@ -317,3 +317,5 @@
 "optics.flat_field_standard" = "Correção plana ligeira para comparar vinheta do sensor.";
 "optics.lens_profile_estimate" = "Correção estimada (barrel, vinheta, franjas); os controlos somam-se.";
 "tone_curve.channel.label" = "Canal";
+
+"dataset.still_displaying" = "Ainda exibindo: %@";

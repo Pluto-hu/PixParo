@@ -317,3 +317,5 @@
 "optics.flat_field_standard" = "센서 비네팅 비교용 경미한 플랫 보정.";
 "optics.lens_profile_estimate" = "배럴·비네팅·색번짐 추정 보정(슬라이더는 추가 적용).";
 "tone_curve.channel.label" = "채널";
+
+"dataset.still_displaying" = "현재 표시 중: %@";

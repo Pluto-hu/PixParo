@@ -25,7 +25,7 @@ struct ContentView: View {
 
             Divider()
             if store.dataset.isActive {
-                DatasetNavigationBar(browser: store.dataset)
+                DatasetNavigationBar(browser: store.dataset, isLoading: store.isDatasetLoading, displayedSampleName: store.displayedSampleName)
                     .fixedSize(horizontal: false, vertical: true)
                 Divider()
             }

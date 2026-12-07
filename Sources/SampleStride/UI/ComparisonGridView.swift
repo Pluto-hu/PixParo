@@ -36,6 +36,18 @@ struct ComparisonGridView: View {
                 }
                 .background(Color(nsColor: .windowBackgroundColor))
             }
+            .overlay(alignment: .top) {
+                if store.isDatasetLoading {
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text(L10n.string("dataset.loading_sample", store.dataset.current?.name ?? "…"))
+                        if let name = store.displayedSampleName {
+                            Text(L10n.string("dataset.still_displaying", name)).foregroundStyle(.secondary)
+                        }
+                    }
+                    .font(.callout).padding(10).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8)).padding(8)
+                }
+            }
             .onAppear { store.updateComparisonCanvasSize(proxy.size) }
             .onChange(of: proxy.size) { _, size in store.updateComparisonCanvasSize(size) }
         }

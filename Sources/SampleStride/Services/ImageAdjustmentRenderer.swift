@@ -14,7 +14,7 @@ actor ImageAdjustmentRenderer {
         forceBypass: Bool = false,
         maxPreviewDimension: Int? = nil
     ) async -> CGImage? {
-        let sourceCGImage = await ImageDecodeRenderer.shared.baseCGImage(
+        let sourceCGImage = ImageDecodeRenderer.shared.baseCGImage(
             for: loadedImage,
             maxPreviewDimension: maxPreviewDimension
         )

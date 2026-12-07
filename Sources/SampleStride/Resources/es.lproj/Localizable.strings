@@ -317,3 +317,5 @@
 "tone_curve.channel.master" = "Curva maestra";
 "tone_curve.channel.red" = "Rojo";
 "tone_curve.reset_rgb" = "Restablecer RGB";
+
+"dataset.still_displaying" = "Todavía se muestra: %@";

@@ -13,6 +13,7 @@ final class DatasetBrowser {
     private(set) var isScanning = false
     private(set) var isPlaying = false
     private(set) var position = 0
+    private(set) var indexRevision = UUID()
     var search = ""
     var showSidebar = true
     var errorMessage: String?
@@ -120,6 +121,7 @@ final class DatasetBrowser {
         stop()
         scanTask?.cancel()
         scanRevision = UUID()
+        indexRevision = UUID()
         let revision = scanRevision
         let config = configuration
         isScanning = true
@@ -188,6 +190,7 @@ final class DatasetBrowser {
         stop()
         scanTask?.cancel()
         scanRevision = UUID()
+        indexRevision = UUID()
         configuration = DatasetConfiguration()
         samples = []; counts = [:]; issues = []; position = 0; search = ""; isScanning = false
         onSelection?()

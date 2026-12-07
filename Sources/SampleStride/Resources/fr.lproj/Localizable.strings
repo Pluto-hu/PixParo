@@ -317,3 +317,5 @@
 "tone_curve.channel.label" = "Canal";
 "tone_curve.channel.master" = "Courbe principale";
 "tone_curve.reset_rgb" = "Réinitialiser RVB";
+
+"dataset.still_displaying" = "Toujours affiché : %@";

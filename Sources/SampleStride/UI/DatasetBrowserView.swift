@@ -146,6 +146,8 @@ struct DatasetSidebar: View {
 
 struct DatasetNavigationBar: View {
     @Bindable var browser: DatasetBrowser
+    var isLoading = false
+    var displayedSampleName: String?
     @State private var page = "1"
     var body: some View {
         HStack(spacing: 12) {
@@ -172,7 +174,7 @@ struct DatasetNavigationBar: View {
                 .frame(minWidth: 80, maxWidth: 220)
                 .disabled(browser.samples.count < 2)
                 .accessibilityLabel(L10n.string("dataset.page"))
-            Text(browser.current?.name ?? L10n.string("dataset.no_samples"))
+            Text((isLoading ? displayedSampleName : browser.current?.name) ?? L10n.string("dataset.no_samples"))
                 .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
             Spacer(minLength: 0)
             Text(L10n.string("dataset.interval")).foregroundStyle(.secondary)

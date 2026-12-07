@@ -317,3 +317,5 @@
 "optics.lens_profile_estimate" = "估计桶形、暗角与色边校正（滑块可叠加）。";
 "tone_curve.channel.label" = "通道";
 "tone_curve.reset_rgb" = "重置 RGB 曲线";
+
+"dataset.still_displaying" = "仍在显示：%@";

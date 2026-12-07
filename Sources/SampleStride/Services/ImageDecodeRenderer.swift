@@ -8,102 +8,28 @@ struct DecodedRaster: Sendable {
     let isPreview: Bool
 }
 
-/// Decodes files and caches raster data separately from adjustment/analysis renders.
-actor ImageDecodeRenderer {
+/// Stateless decoding; full image caching and file validation belong to ImageLoader.
+struct ImageDecodeRenderer: Sendable {
     static let shared = ImageDecodeRenderer()
 
-    private struct CacheEntry {
-        let modificationTimestamp: TimeInterval
-        let cgImage: CGImage
-        let isPreview: Bool
-    }
-
-    private let maxCacheEntries = 8
-    private var entries: [String: CacheEntry] = [:]
-    private var insertionOrder: [String] = []
-
-    func decode(url: URL, isRAW: Bool) async throws -> DecodedRaster {
+    func decode(url: URL, isRAW: Bool, source: CGImageSource? = nil) async throws -> DecodedRaster {
         try Task.checkCancellation()
-        let path = url.standardizedFileURL.path
-        let modificationTimestamp = fileModificationTimestamp(for: url)
-
-        if let entry = entries[path], entry.modificationTimestamp == modificationTimestamp {
-            return DecodedRaster(cgImage: entry.cgImage, isPreview: entry.isPreview)
-        }
-
-        let source = CGImageSourceCreateWithURL(url as CFURL, nil)
-        let raster: DecodedRaster
+        let source = source ?? CGImageSourceCreateWithURL(url as CFURL, nil)
         if isRAW {
-            if let preview = try await decodePreview(url: url, source: source) {
-                raster = DecodedRaster(cgImage: preview, isPreview: true)
-            } else if let full = decodeFull(source: source) {
-                raster = DecodedRaster(cgImage: full, isPreview: false)
-            } else {
-                throw ImageLoadError.noDecoder(url)
-            }
-        } else if let full = decodeFull(source: source) {
-            raster = DecodedRaster(cgImage: full, isPreview: false)
-        } else if let preview = try await decodePreview(url: url, source: source) {
-            raster = DecodedRaster(cgImage: preview, isPreview: true)
+            if let preview = try await decodePreview(url: url, source: source) { return DecodedRaster(cgImage: preview, isPreview: true) }
+            if let full = decodeFull(source: source) { return DecodedRaster(cgImage: full, isPreview: false) }
         } else {
-            throw ImageLoadError.noDecoder(url)
+            if let full = decodeFull(source: source) { return DecodedRaster(cgImage: full, isPreview: false) }
+            if let preview = try await decodePreview(url: url, source: source) { return DecodedRaster(cgImage: preview, isPreview: true) }
         }
-
-        insertEntry(path: path, entry: CacheEntry(
-            modificationTimestamp: modificationTimestamp,
-            cgImage: raster.cgImage,
-            isPreview: raster.isPreview
-        ))
-        return raster
+        throw ImageLoadError.noDecoder(url)
     }
 
+    /// A render must use its immutable loaded snapshot, without stat-ing NFS or
+    /// accidentally stamping an old bitmap with a newer file modification time.
     func baseCGImage(for loadedImage: LoadedImage, maxPreviewDimension: Int?) -> CGImage {
-        let path = loadedImage.url.standardizedFileURL.path
-        let modificationTimestamp = fileModificationTimestamp(for: loadedImage.url)
-        let cached: CGImage
-
-        if
-            let entry = entries[path],
-            entry.modificationTimestamp == modificationTimestamp,
-            entry.isPreview == loadedImage.isPreview
-        {
-            cached = entry.cgImage
-        } else {
-            cached = loadedImage.cgImage
-            insertEntry(path: path, entry: CacheEntry(
-                modificationTimestamp: modificationTimestamp,
-                cgImage: cached,
-                isPreview: loadedImage.isPreview
-            ))
-        }
-
-        guard let maxPreviewDimension else {
-            return cached
-        }
-
-        return ImagePreviewScaler.downscale(cached, maxDimension: maxPreviewDimension) ?? cached
-    }
-
-    func invalidate(url: URL) {
-        let path = url.standardizedFileURL.path
-        entries.removeValue(forKey: path)
-        insertionOrder.removeAll { $0 == path }
-    }
-
-    func clear() {
-        entries.removeAll()
-        insertionOrder.removeAll()
-    }
-
-    private func insertEntry(path: String, entry: CacheEntry) {
-        if entries[path] == nil {
-            insertionOrder.append(path)
-        }
-        entries[path] = entry
-        while entries.count > maxCacheEntries, let oldest = insertionOrder.first {
-            insertionOrder.removeFirst()
-            entries.removeValue(forKey: oldest)
-        }
+        guard let maxPreviewDimension else { return loadedImage.cgImage }
+        return ImagePreviewScaler.downscale(loadedImage.cgImage, maxDimension: maxPreviewDimension) ?? loadedImage.cgImage
     }
 
     private func decodeFull(source: CGImageSource?) -> CGImage? {
@@ -165,8 +91,4 @@ actor ImageDecodeRenderer {
         }
     }
 
-    private func fileModificationTimestamp(for url: URL) -> TimeInterval {
-        let values = try? url.resourceValues(forKeys: [.contentModificationDateKey])
-        return values?.contentModificationDate?.timeIntervalSince1970 ?? 0
-    }
 }

@@ -226,26 +226,152 @@ actor ImageLoader {
 
     static let supportedExtensions: Set<String> = rawExtensions.union(standardExtensions)
 
-    func loadImage(from url: URL) async throws -> LoadedImage {
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            throw ImageLoadError.unreadable(url)
-        }
+    private struct Pending: Sendable {
+        let id: UUID
+        let task: Task<ImageReadResult, any Error>
+        let cachedSignature: ImageFileSignature?
+        var consumers: Set<UUID>
+    }
+    private var cache: LoadedImageCache
+    private let validationInterval: TimeInterval
+    private let gate: ImageLoadGate
+    private let prefetchGate = ImageLoadGate(limit: 1)
+    private let reader: @Sendable (URL) async throws -> ImageReadResult
+    private let signatureReader: @Sendable (URL) throws -> ImageFileSignature
+    private var inFlight: [String: Pending] = [:]
+    private var generation = UUID()
+    private var pathRevisions: [String: Int] = [:]
+    private var counters = ImageLoaderStatistics()
 
-        let ext = url.pathExtension.lowercased()
-        let source = CGImageSourceCreateWithURL(url as CFURL, nil)
-        let metadata = makeMetadata(url: url, source: source, rawHint: Self.rawExtensions.contains(ext))
-        let isRAW = Self.rawExtensions.contains(ext)
-        let raster = try await ImageDecodeRenderer.shared.decode(url: url, isRAW: isRAW)
-
-        return LoadedImage(
-            url: url,
-            cgImage: raster.cgImage,
-            metadata: metadata,
-            isPreview: raster.isPreview
-        )
+    init(byteLimit: Int = min(256 * 1024 * 1024, Int(ProcessInfo.processInfo.physicalMemory / 32)),
+         validationInterval: TimeInterval = 30, concurrentLoads: Int = 3,
+         reader: @escaping @Sendable (URL) async throws -> ImageReadResult = { try await ImageLoader.readFile($0) },
+         signatureReader: @escaping @Sendable (URL) throws -> ImageFileSignature = { try ImageFileSignature.read($0) }) {
+        cache = LoadedImageCache(byteLimit: byteLimit)
+        self.validationInterval = max(0, validationInterval)
+        gate = ImageLoadGate(limit: concurrentLoads)
+        self.reader = reader
+        self.signatureReader = signatureReader
     }
 
-    private func makeMetadata(url: URL, source: CGImageSource?, rawHint: Bool) -> ImageMetadata {
+    var statistics: ImageLoaderStatistics {
+        var result = counters
+        result.residentBytes = cache.residentBytes
+        result.entryCount = cache.entries.count
+        result.evictions = cache.evictions
+        return result
+    }
+
+    func setWorkingSet(_ urls: [URL]) { cache.protectedPaths = Set(urls.map { $0.standardizedFileURL.path }) }
+
+    func clear() {
+        generation = UUID()
+        inFlight.values.forEach { $0.task.cancel() }
+        inFlight.removeAll(); pathRevisions.removeAll(); cache.clear()
+    }
+
+    func invalidate(_ url: URL) {
+        let path = url.standardizedFileURL.path
+        pathRevisions[path, default: 0] += 1
+        inFlight.removeValue(forKey: path)?.task.cancel()
+        cache.remove(path)
+    }
+
+    func loadImage(from url: URL, policy: ImageLoadPolicy = .cached, priority: ImageLoadPriority = .foreground) async throws -> LoadedImage {
+        try Task.checkCancellation()
+        let path = url.standardizedFileURL.path
+        if policy == .reload { invalidate(url) }
+        let epoch = generation
+        let revision = pathRevisions[path, default: 0]
+        let now = ProcessInfo.processInfo.systemUptime
+        let entry = cache.get(path)
+        if let entry, now - entry.validatedAt < validationInterval {
+            counters.cacheHits += 1
+            return entry.result.image
+        }
+        let consumer = UUID()
+        let pending: Pending
+        if var existing = inFlight[path] {
+            counters.coalesced += 1
+            existing.consumers.insert(consumer)
+            inFlight[path] = existing
+            pending = existing
+        } else {
+            if entry != nil { counters.validations += 1 } else { counters.reads += 1 }
+            let gate = self.gate, prefetchGate = self.prefetchGate, reader = self.reader, signatureReader = self.signatureReader
+            let task = Task.detached(priority: priority == .prefetch ? .utility : .userInitiated) {
+                let operation: @Sendable () async throws -> ImageReadResult = {
+                    try await gate.run(priority: priority) {
+                        if let entry, try signatureReader(url) == entry.result.signature { return entry.result }
+                        try Task.checkCancellation()
+                        return try await reader(url)
+                    }
+                }
+                if priority == .prefetch { return try await prefetchGate.run(priority: priority, operation: operation) }
+                return try await operation()
+            }
+            pending = Pending(id: UUID(), task: task, cachedSignature: entry?.result.signature, consumers: [consumer])
+            inFlight[path] = pending
+        }
+        do {
+            let result = try await withTaskCancellationHandler {
+                try await pending.task.value
+            } onCancel: {
+                Task { await self.cancelConsumer(consumer, path: path, pendingID: pending.id) }
+            }
+            guard generation == epoch, pathRevisions[path, default: 0] == revision else { throw CancellationError() }
+            if inFlight[path]?.id == pending.id {
+                inFlight.removeValue(forKey: path)
+                if let old = pending.cachedSignature, old != result.signature { counters.reads += 1 }
+                cache.insert(result, path: path, validatedAt: ProcessInfo.processInfo.systemUptime)
+            }
+            // Keep shared reads alive while another foreground/prefetch consumer needs them.
+            try Task.checkCancellation()
+            return result.image
+        } catch {
+            if inFlight[path]?.id == pending.id { inFlight.removeValue(forKey: path) }
+            throw error
+        }
+    }
+
+    private func cancelConsumer(_ consumer: UUID, path: String, pendingID: UUID) {
+        guard var pending = inFlight[path], pending.id == pendingID else { return }
+        pending.consumers.remove(consumer)
+        if pending.consumers.isEmpty {
+            pending.task.cancel()
+            inFlight.removeValue(forKey: path)
+        } else { inFlight[path] = pending }
+    }
+
+    func prefetch(_ urls: [URL], estimatedImageBytes: Int) async {
+        // Only one speculative read at a time; foreground loads retain two slots.
+        var reservedBytes = 0
+        for url in urls {
+            guard !Task.isCancelled, cache.canPrefetch(estimatedCost: reservedBytes + estimatedImageBytes) else { return }
+            do {
+                let image = try await loadImage(from: url, priority: .prefetch)
+                reservedBytes += image.cgImage.bytesPerRow * image.cgImage.height
+            }
+            catch is CancellationError { return }
+            catch { continue } // Speculation never changes visible error state.
+        }
+    }
+
+    private static func readFile(_ url: URL) async throws -> ImageReadResult {
+        try Task.checkCancellation()
+        let signature = try ImageFileSignature.read(url)
+        // One file read and one ImageIO source supply both EXIF and full pixels.
+        let data = try Data(contentsOf: url)
+        try Task.checkCancellation()
+        let source = CGImageSourceCreateWithData(data as CFData, nil)
+        let isRAW = rawExtensions.contains(url.pathExtension.lowercased())
+        let metadata = makeMetadata(url: url, source: source, rawHint: isRAW, fileSizeBytes: signature.byteCount)
+        let raster = try await ImageDecodeRenderer.shared.decode(url: url, isRAW: isRAW, source: source)
+        try Task.checkCancellation()
+        return ImageReadResult(image: LoadedImage(url: url, cgImage: raster.cgImage, metadata: metadata, isPreview: raster.isPreview), signature: signature)
+    }
+
+    private static func makeMetadata(url: URL, source: CGImageSource?, rawHint: Bool, fileSizeBytes: Int64) -> ImageMetadata {
         let properties = source.flatMap { CGImageSourceCopyPropertiesAtIndex($0, 0, nil) as? [CFString: Any] } ?? [:]
         let pixelWidth = properties[kCGImagePropertyPixelWidth] as? Int ?? 0
         let pixelHeight = properties[kCGImagePropertyPixelHeight] as? Int ?? 0
@@ -255,14 +381,13 @@ actor ImageLoader {
             .flatMap(CGImageSourceGetType)
             .map { $0 as String }
             ?? url.pathExtension.uppercased()
-        let fileSizeBytes = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize.map(Int64.init)
 
         return ImageMetadata(
             fileName: url.lastPathComponent,
             fileType: fileType,
             pixelWidth: pixelWidth,
             pixelHeight: pixelHeight,
-            fileSizeBytes: fileSizeBytes ?? nil,
+            fileSizeBytes: fileSizeBytes,
             colorModel: colorModel,
             profileName: profileName,
             usesRawPipeline: rawHint,
@@ -270,7 +395,7 @@ actor ImageLoader {
         )
     }
 
-    private func makeExifFields(from properties: [CFString: Any]) -> [ImageMetadataField] {
+    private static func makeExifFields(from properties: [CFString: Any]) -> [ImageMetadataField] {
         let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
         let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any] ?? [:]
         let gps = properties[kCGImagePropertyGPSDictionary] as? [CFString: Any] ?? [:]
@@ -308,7 +433,7 @@ actor ImageLoader {
         }
     }
 
-    private func formatMetadataValue(
+    private static func formatMetadataValue(
         _ value: Any?,
         id: String? = nil,
         style: ExifMetadataFormatter.OutputStyle = .localized

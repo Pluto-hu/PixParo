@@ -317,3 +317,5 @@
 "optics.flat_field_standard" = "Correzione flat leggera per confronto vignettatura sensore.";
 "optics.lens_profile_estimate" = "Correzione stimata (barile, vignettatura, frange); i cursori si sommano.";
 "tone_curve.channel.label" = "Canale";
+
+"dataset.still_displaying" = "Ancora visualizzato: %@";

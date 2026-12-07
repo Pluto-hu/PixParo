@@ -317,3 +317,5 @@
 "tone_curve.channel.master" = "マスター";
 "tone_curve.channel.red" = "赤";
 "tone_curve.reset_rgb" = "RGBをリセット";
+
+"dataset.still_displaying" = "表示中：%@";
