@@ -45,6 +45,48 @@ final class ComparisonScrollView: NSScrollView {
     var onLayoutZoom: (CGFloat) -> Void = { _ in }
     var documentSize: CGSize = .zero
 
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        installMagnificationGesture()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        installMagnificationGesture()
+    }
+
+    private func installMagnificationGesture() {
+        // Mouse utilities may translate Command-wheel into a native pinch.
+        // A recognizer receives those gesture events before NSHostingView does.
+        // Disable the scroll view's built-in magnifier; it otherwise competes
+        // with this recognizer even though we zoom the grid rather than a document.
+        gestureRecognizers.compactMap { $0 as? NSMagnificationGestureRecognizer }.forEach { $0.isEnabled = false }
+        let gesture = NSMagnificationGestureRecognizer(target: self, action: #selector(handleMagnification(_:)))
+        gesture.delaysMagnificationEvents = true
+        addGestureRecognizer(gesture)
+    }
+
+    @objc private func handleMagnification(_ gesture: NSMagnificationGestureRecognizer) {
+        guard let documentView, gesture.state == .began || gesture.state == .changed || gesture.state == .ended else { return }
+        let delta = gesture.magnification
+        gesture.magnification = 0
+        magnify(at: gesture.location(in: documentView), magnification: delta)
+    }
+
+    override func magnify(with event: NSEvent) {
+        guard let documentView else { return }
+        magnify(at: documentView.convert(event.locationInWindow, from: nil), magnification: event.magnification)
+    }
+
+    func magnify(at documentPoint: CGPoint, magnification: CGFloat) {
+        guard let documentView else { return }
+        if let canvas = Self.imageCanvas(at: documentPoint, in: documentView) {
+            canvas.magnifyImage(at: canvas.convert(documentPoint, from: documentView), magnification: magnification)
+        } else {
+            onLayoutZoom(WheelZoom.magnificationFactor(magnification, target: .layout))
+        }
+    }
+
     override func layout() {
         super.layout()
         resizeDocument()

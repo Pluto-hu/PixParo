@@ -210,3 +210,41 @@ private func commandWheelEvent() throws -> NSEvent {
     store.setPresentationScale(0)
     #expect(store.presentation.scale == 0.25)
 }
+
+@Test func translatedPinchMagnificationKeepsFineLayoutSteps() {
+    for delta: CGFloat in [0.0001, 0.01, 0.5, 10] {
+        let increase = WheelZoom.magnificationFactor(delta, target: .layout)
+        let decrease = WheelZoom.magnificationFactor(-delta, target: .layout)
+        #expect(increase > 1 && increase <= exp(0.01) + 0.000001)
+        #expect(decrease < 1 && decrease >= exp(-0.01) - 0.000001)
+    }
+    #expect(WheelZoom.magnificationFactor(.nan, target: .layout) == 1)
+    #expect(WheelZoom.magnificationFactor(0, target: .image) == 1)
+    #expect(WheelZoom.magnificationFactor(0.0001, target: .layout) < WheelZoom.magnificationFactor(0.01, target: .layout))
+}
+
+@Test @MainActor func nativeMagnificationRecognizerIsInstalledAndRoutesByPointerLocation() {
+    let scroll = ComparisonScrollView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+    let recognizers = scroll.gestureRecognizers.compactMap { $0 as? NSMagnificationGestureRecognizer }.filter(\.isEnabled)
+    #expect(recognizers.count == 1)
+    #expect(recognizers.first?.delaysMagnificationEvents == true)
+    let root = NSView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+    let canvas = ComparisonCanvasSurface(frame: CGRect(x: 10, y: 100, width: 320, height: 320))
+    canvas.image = NSImage(size: CGSize(width: 640, height: 480))
+    canvas.imageSize = CGSize(width: 640, height: 480)
+    root.addSubview(canvas)
+    scroll.documentView = root
+    var layoutFactors: [CGFloat] = []
+    scroll.onLayoutZoom = { layoutFactors.append($0) }
+    scroll.magnify(at: CGPoint(x: 700, y: 500), magnification: 0.5)
+    #expect(layoutFactors.count == 1)
+    #expect(abs((layoutFactors.last ?? 0) - exp(0.01)) < 0.000001)
+    #expect(canvas.viewport.zoomMode == .fit)
+    let frame = canvas.frame
+    scroll.magnify(at: canvas.convert(CGPoint(x: 160, y: 160), to: root), magnification: 0.1)
+    #expect(canvas.viewport.zoomMode == .manual)
+    #expect(canvas.frame == frame)
+    #expect(layoutFactors.count == 1)
+    scroll.magnify(at: canvas.convert(CGPoint(x: 160, y: 5), to: root), magnification: -0.1)
+    #expect(layoutFactors.count == 2)
+}

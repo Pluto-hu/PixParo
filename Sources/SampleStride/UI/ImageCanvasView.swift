@@ -185,7 +185,17 @@ final class ComparisonCanvasSurface: NSView {
 
     override func mouseMoved(with event: NSEvent) { reportCursor(at: event) }
 
-    override func magnify(with event: NSEvent) { zoom(by: 1 + event.magnification) }
+    override func magnify(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        if containsImage(at: point) { magnifyImage(at: point, magnification: event.magnification) }
+        else { super.magnify(with: event) }
+    }
+
+    func magnifyImage(at point: CGPoint, magnification: CGFloat) {
+        guard containsImage(at: point) else { return }
+        onSelect()
+        zoom(by: WheelZoom.magnificationFactor(magnification, target: .image))
+    }
 
     override func scrollWheel(with event: NSEvent) {
         if event.modifierFlags.contains(.command) {
