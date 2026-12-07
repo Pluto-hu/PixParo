@@ -11,6 +11,7 @@ struct ContentView: View {
                 store: store,
                 onOpenAdvancedSettings: { showingAdvancedSettings = true }
             )
+            .fixedSize(horizontal: false, vertical: true)
             Divider()
             HSplitView {
                 if store.dataset.showSidebar {
@@ -24,14 +25,19 @@ struct ContentView: View {
                         .frame(minWidth: 260, idealWidth: 300, maxWidth: 340)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .layoutPriority(1)
 
             Divider()
             if store.dataset.isActive {
                 DatasetNavigationBar(browser: store.dataset)
+                    .fixedSize(horizontal: false, vertical: true)
                 Divider()
             }
             WorkspaceStatusBar(message: store.statusMessage)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .id(settingsController.language.rawValue)
         .background(Color(nsColor: .windowBackgroundColor))
         .task {

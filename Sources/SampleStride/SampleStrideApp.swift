@@ -35,7 +35,7 @@ struct SampleStrideApp: App {
     var body: some Scene {
         WindowGroup("SampleStride") {
             ContentView(store: workspaceStore, settingsController: settingsController)
-                .frame(minWidth: 1200, minHeight: 760)
+                .frame(minWidth: 1200, maxWidth: .infinity, minHeight: 760, maxHeight: .infinity, alignment: .topLeading)
                 .preferredColorScheme(settingsController.colorScheme)
                 .environment(\.locale, settingsController.locale)
         }
