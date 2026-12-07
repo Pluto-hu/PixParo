@@ -325,3 +325,25 @@
 "export.svg.all" = "Exporter la disposition en SVG…";
 
 "export.svg.selected" = "Exporter les images sélectionnées en SVG…";
+
+"magnifier.title" = "Loupe locale";
+
+"magnifier.enabled" = "Tracer la zone à agrandir";
+
+"magnifier.placement" = "Emplacement";
+
+"magnifier.factor" = "Grossissement";
+
+"magnifier.clear" = "Effacer les zones";
+
+"magnifier.below" = "Sous l’image";
+
+"magnifier.topLeft" = "En haut à gauche";
+
+"magnifier.topRight" = "En haut à droite";
+
+"magnifier.bottomLeft" = "En bas à gauche";
+
+"magnifier.bottomRight" = "En bas à droite";
+
+"magnifier.hint" = "Activez la loupe puis tracez une zone. Les images liées utilisent la même zone. Les grands détails sont centrés et rognés dans l’aperçu.";

@@ -9,6 +9,7 @@ import Foundation
         let title: String
         let image: CGImage?
         let viewport: ViewportState
+        var magnifier: MagnifierRegion? = nil
     }
 
     static func export(panes: [Pane], geometry: PresentationGeometry, settings: PresentationSettings,
@@ -33,9 +34,21 @@ import Foundation
                 let viewport = ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: geometry.imageSize, viewport: pane.viewport, sizing: settings.sizing)
                 let destination = viewport.imageRect.offsetBy(dx: imageBox.minX, dy: imageBox.minY)
                 svg.append("<image \(rect(destination)) preserveAspectRatio=\"none\" clip-path=\"url(#\(clipID))\" href=\"data:image/png;base64,\(png.base64EncodedString())\"/>")
+                if let spec = pane.magnifier, let crop = MagnifierRenderer.crop(image, region: spec.rect, rotation: pane.viewport.rotationQuarterTurns),
+                   let png = NSBitmapImageRep(cgImage: crop).representation(using: .png, properties: [:]) {
+                    let source = viewport.sourceRectInView(spec.rect).offsetBy(dx: cell.minX, dy: cell.minY)
+                    let frame = MagnifierGeometry.previewFrame(imageSize: geometry.imageSize, belowHeight: geometry.magnifierHeight, settings: spec.settings).offsetBy(dx: cell.minX, dy: cell.minY)
+                    let draw = MagnifierGeometry.drawingRect(cropSize: CGSize(width: crop.width, height: crop.height), mainScale: viewport.scale, factor: spec.settings.factor, frame: frame)
+                    let lensClip = "magnifier-\(pane.index)"
+                    svg.append("<g data-magnifier=\"\(pane.index)\" data-factor=\"\(n(spec.settings.factor))\"><rect \(rect(source)) fill=\"none\" stroke=\"#FF8C00\" stroke-width=\"1.5\" clip-path=\"url(#\(clipID))\"/>")
+                    svg.append("<defs><clipPath id=\"\(lensClip)\"><rect \(rect(frame))/></clipPath></defs>")
+                    svg.append("<image data-role=\"magnified-image\" \(rect(draw)) preserveAspectRatio=\"none\" clip-path=\"url(#\(lensClip))\" href=\"data:image/png;base64,\(png.base64EncodedString())\"/>")
+                    svg.append("<rect data-role=\"magnifier-frame\" \(rect(frame.insetBy(dx: 1, dy: 1))) fill=\"none\" stroke=\"#FF8C00\" stroke-width=\"2\"/>")
+                    svg.append("<text x=\"\(n(frame.minX + 5))\" y=\"\(n(frame.minY + 14))\" font-family=\"system-ui, sans-serif\" font-size=\"11\" fill=\"#FF8C00\">\(String(format: "%g×", spec.settings.factor))</text></g>")
+                }
             }
             if geometry.captionHeight > 0 {
-                let caption = CGRect(x: cell.minX, y: imageBox.maxY, width: cell.width, height: geometry.captionHeight)
+                let caption = CGRect(x: cell.minX, y: imageBox.maxY + geometry.magnifierHeight, width: cell.width, height: geometry.captionHeight)
                 let font = settings.captionFont
                 let family = settings.fontFamily == "System" ? "system-ui, -apple-system, sans-serif" : (font.familyName ?? font.fontName)
                 let baseline = caption.midY + (font.ascender + font.descender) / 2

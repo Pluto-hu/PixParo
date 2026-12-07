@@ -7,6 +7,7 @@ struct WorkspaceToolbar: View {
     @State private var showsLayout = false
     @State private var showsSpacing = false
     @State private var showsCaption = false
+    @State private var showsMagnifier = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -90,6 +91,14 @@ struct WorkspaceToolbar: View {
             }
             .buttonStyle(.plain)
             .help(store.linkMode == .synced ? L10n.string("toolbar.linked") : L10n.string("toolbar.unlinked"))
+
+            Button { store.magnifier.isEnabled.toggle() } label: {
+                toolbarLabel("magnifyingglass", isActive: store.magnifier.isEnabled)
+            }.buttonStyle(.plain).help(L10n.string("magnifier.enabled"))
+            Button { showsMagnifier.toggle() } label: {
+                Image(systemName: "chevron.down").font(.caption2)
+            }.buttonStyle(.plain).help(L10n.string("magnifier.title"))
+                .popover(isPresented: $showsMagnifier) { MagnifierControls(store: store) }
 
             Button(action: toggleHighlightRegion) {
                 toolbarLabel(

@@ -325,3 +325,25 @@
 "export.svg.all" = "导出当前排版为 SVG…";
 
 "export.svg.selected" = "导出选中图片为 SVG…";
+
+"magnifier.title" = "局部放大";
+
+"magnifier.enabled" = "框选放大区域";
+
+"magnifier.placement" = "展示位置";
+
+"magnifier.factor" = "放大倍率";
+
+"magnifier.clear" = "清除放大区域";
+
+"magnifier.below" = "图像下方";
+
+"magnifier.topLeft" = "左上角";
+
+"magnifier.topRight" = "右上角";
+
+"magnifier.bottomLeft" = "左下角";
+
+"magnifier.bottomRight" = "右下角";
+
+"magnifier.hint" = "激活放大镜后在图像上拖动框选。联动开启时同步其他图片。放大内容超出预览框时显示中心部分，可调整倍率查看细节。";

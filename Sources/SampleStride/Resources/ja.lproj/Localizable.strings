@@ -325,3 +325,25 @@
 "export.svg.all" = "現在の配置をSVGで書き出す…";
 
 "export.svg.selected" = "選択した画像をSVGで書き出す…";
+
+"magnifier.title" = "部分拡大";
+
+"magnifier.enabled" = "拡大範囲を選択";
+
+"magnifier.placement" = "表示位置";
+
+"magnifier.factor" = "拡大倍率";
+
+"magnifier.clear" = "範囲をクリア";
+
+"magnifier.below" = "画像の下";
+
+"magnifier.topLeft" = "左上";
+
+"magnifier.topRight" = "右上";
+
+"magnifier.bottomLeft" = "左下";
+
+"magnifier.bottomRight" = "右下";
+
+"magnifier.hint" = "虫眼鏡を有効にして画像上をドラッグします。連動画像は同じ範囲を表示します。大きな範囲はプレビュー中央で切り抜かれます。";

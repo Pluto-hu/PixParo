@@ -13,6 +13,8 @@ enum ComparisonExportRenderer {
     struct PresentationPane {
         let title: String
         let image: CGImage?
+        var viewport = ViewportState()
+        var magnifier: MagnifierRegion? = nil
     }
 
     /// Uses the same geometry and single-line caption band as the live comparison.
@@ -33,14 +35,27 @@ enum ComparisonExportRenderer {
                 NSColor.black.setFill()
                 imageRect.fill()
                 if let image = pane.image {
-                    let sx = imageRect.width / CGFloat(image.width), sy = imageRect.height / CGFloat(image.height)
-                    let scale = settings.sizing == .fill ? max(sx, sy) : min(sx, sy)
-                    let drawSize = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
-                    drawPaneImage(image, in: CGRect(x: imageRect.midX - drawSize.width / 2, y: imageRect.midY - drawSize.height / 2, width: drawSize.width, height: drawSize.height))
+                    let viewport = ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: geometry.imageSize, viewport: pane.viewport, sizing: settings.sizing)
+                    let rotated = ComparisonExportViewportRenderer.rasterizedImage(image, rotationQuarterTurns: pane.viewport.rotationQuarterTurns) ?? image
+                    let rect = viewport.imageRect
+                    drawPaneImage(rotated, in: CGRect(x: x + rect.minX, y: top - rect.maxY, width: rect.width, height: rect.height))
+                    if let spec = pane.magnifier {
+                        let source = viewport.sourceRectInView(spec.rect)
+                        MagnifierRenderer.color.setStroke()
+                        let path = NSBezierPath(rect: CGRect(x: x + source.minX, y: top - source.maxY, width: source.width, height: source.height))
+                        path.lineWidth = 1.5
+                        path.stroke()
+                    }
                 }
                 NSGraphicsContext.restoreGraphicsState()
+                if let image = pane.image, let spec = pane.magnifier,
+                   let crop = MagnifierRenderer.crop(image, region: spec.rect, rotation: pane.viewport.rotationQuarterTurns) {
+                    let frame = MagnifierGeometry.previewFrame(imageSize: geometry.imageSize, belowHeight: geometry.magnifierHeight, settings: spec.settings)
+                    let viewport = ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: geometry.imageSize, viewport: pane.viewport, sizing: settings.sizing)
+                    MagnifierRenderer.drawPreview(crop, frame: CGRect(x: x + frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height), mainScale: viewport.scale, settings: spec.settings)
+                }
                 if geometry.captionHeight > 0 {
-                    let rect = CGRect(x: x, y: imageRect.minY - geometry.captionHeight, width: imageRect.width, height: geometry.captionHeight)
+                    let rect = CGRect(x: x, y: imageRect.minY - geometry.magnifierHeight - geometry.captionHeight, width: imageRect.width, height: geometry.captionHeight)
                     let paragraph = NSMutableParagraphStyle()
                     paragraph.alignment = .center
                     paragraph.lineBreakMode = .byTruncatingMiddle

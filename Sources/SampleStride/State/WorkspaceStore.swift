@@ -51,6 +51,22 @@ final class WorkspaceStore {
             scheduleWorkspaceSnapshotSave()
         }
     }
+    var magnifier = MagnifierSettings.load() { didSet { magnifier.save() } }
+    private(set) var magnifierRegions: [UUID: CGRect] = [:]
+
+    func setMagnifierRegion(_ rect: CGRect, from paneID: UUID) {
+        guard rect.width > 0, rect.height > 0, panes.contains(where: { $0.id == paneID && $0.loadedImage != nil }) else { return }
+        let targets = linkMode == .synced ? visiblePanes.filter { $0.loadedImage != nil }.map(\.id) : [paneID]
+        for id in targets { magnifierRegions[id] = rect.clampedUnit() }
+    }
+
+    func magnifierRegion(for pane: ImagePaneState) -> MagnifierRegion? {
+        guard magnifier.isEnabled, pane.loadedImage != nil, let rect = magnifierRegions[pane.id] else { return nil }
+        return MagnifierRegion(rect: rect, settings: magnifier.sanitized())
+    }
+
+    func clearMagnifierRegions() { magnifierRegions.removeAll() }
+
     var layoutPage = 0 {
         didSet { if layoutPage != oldValue { clearSelection() } }
     }
@@ -313,7 +329,7 @@ final class WorkspaceStore {
             let local = CGPoint(x: point.x - cell.minX, y: point.y - cell.minY)
             let viewport = ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: grid.imageSize, viewport: pane.viewport, sizing: presentation.sizing)
             let imageBounds = CGRect(origin: .zero, size: grid.imageSize)
-            let caption = CGRect(x: 0, y: grid.imageSize.height, width: cell.width, height: grid.captionHeight)
+            let caption = CGRect(x: 0, y: grid.imageSize.height + grid.magnifierHeight, width: cell.width, height: grid.captionHeight)
             if (imageBounds.contains(local) && viewport.imageRect.contains(local)) || caption.contains(local) {
                 if toggling {
                     if selectedPaneIDs.contains(pane.id) { selectedPaneIDs.remove(pane.id) }
@@ -860,7 +876,7 @@ final class WorkspaceStore {
         let displayed = visiblePanes[grid.range(page: layoutPage, paneCount: visiblePanes.count)]
         let values = displayed.enumerated().map { index, pane in
             SVGComparisonExporter.Pane(id: pane.id, index: index, title: pane.title,
-                image: displayCGImage(for: pane) ?? pane.loadedImage?.cgImage, viewport: pane.viewport)
+                image: displayCGImage(for: pane) ?? pane.loadedImage?.cgImage, viewport: pane.viewport, magnifier: magnifierRegion(for: pane))
         }
         guard let svg = SVGComparisonExporter.export(panes: values, geometry: grid, settings: presentation,
                 selectedIDs: selectedOnly ? selectedPaneIDs : nil) else {
@@ -888,9 +904,8 @@ final class WorkspaceStore {
         let loaded = displayed.map { pane in
             ComparisonExportRenderer.PresentationPane(
                 title: pane.title,
-                image: (displayCGImage(for: pane) ?? pane.loadedImage?.cgImage).flatMap {
-                    ComparisonExportViewportRenderer.renderVisibleImage($0, viewport: pane.viewport)
-                }
+                image: displayCGImage(for: pane) ?? pane.loadedImage?.cgImage,
+                viewport: pane.viewport, magnifier: magnifierRegion(for: pane)
             )
         }
         guard let composite = ComparisonExportRenderer.renderPresentation(panes: loaded, geometry: geometry, settings: presentation) else {
@@ -1141,6 +1156,7 @@ final class WorkspaceStore {
         pane.loadToken = UUID()
         let loadToken = pane.loadToken
         pane.adjustmentRevision += 1
+        magnifierRegions.removeValue(forKey: pane.id)
         activePaneID = pane.id
         selectedPaneIDs = [pane.id]
 
@@ -1446,6 +1462,7 @@ final class WorkspaceStore {
     }
 
     private func applySessionDocument(_ document: ComparisonSessionDocument) {
+        clearMagnifierRegions()
         dataset.close()
         layout = document.layout
         presentation = (document.presentation ?? PresentationSettings()).sanitized()
@@ -1814,6 +1831,7 @@ extension WorkspaceStore {
         datasetRevision = UUID()
         let revision = datasetRevision
         if datasetIndexRevision != dataset.indexRevision {
+            clearMagnifierRegions()
             datasetIndexRevision = dataset.indexRevision
             let previousReset = datasetCacheResetTask
             datasetCacheResetTask = Task { [imageLoader] in
@@ -1943,7 +1961,7 @@ extension WorkspaceStore {
         let image = pane?.loadedImage?.cgImage
         var aspect: CGFloat = image.map { CGFloat($0.width) / CGFloat(max($0.height, 1)) } ?? 4.0 / 3.0
         if let pane, !pane.viewport.rotationQuarterTurns.isMultiple(of: 2) { aspect = 1 / aspect }
-        return PresentationGeometry(settings: presentation, paneCount: visiblePanes.count, presetColumns: layout.columnCount, viewportWidth: viewportWidth, imageAspect: aspect)
+        return PresentationGeometry(settings: presentation, paneCount: visiblePanes.count, presetColumns: layout.columnCount, viewportWidth: viewportWidth, imageAspect: aspect, magnifierBelow: magnifier.isEnabled && magnifier.placement == .below && visiblePanes.contains(where: { magnifierRegion(for: $0) != nil }))
     }
 
     func chooseLayout(_ layout: ComparisonLayout) {

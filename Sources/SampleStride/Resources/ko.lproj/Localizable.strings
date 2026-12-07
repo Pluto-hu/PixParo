@@ -325,3 +325,25 @@
 "export.svg.all" = "현재 배치를 SVG로 내보내기…";
 
 "export.svg.selected" = "선택한 이미지를 SVG로 내보내기…";
+
+"magnifier.title" = "부분 확대";
+
+"magnifier.enabled" = "확대 영역 선택";
+
+"magnifier.placement" = "표시 위치";
+
+"magnifier.factor" = "확대 배율";
+
+"magnifier.clear" = "영역 지우기";
+
+"magnifier.below" = "이미지 아래";
+
+"magnifier.topLeft" = "왼쪽 위";
+
+"magnifier.topRight" = "오른쪽 위";
+
+"magnifier.bottomLeft" = "왼쪽 아래";
+
+"magnifier.bottomRight" = "오른쪽 아래";
+
+"magnifier.hint" = "돋보기를 켜고 이미지에서 드래그하세요. 연결된 이미지는 같은 영역을 표시합니다. 큰 영역은 미리보기 중앙에서 잘립니다.";

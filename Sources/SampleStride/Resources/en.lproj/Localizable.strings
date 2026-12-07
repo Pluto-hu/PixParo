@@ -345,3 +345,25 @@
 "export.svg.all" = "Export current layout as SVG…";
 
 "export.svg.selected" = "Export selected images as SVG…";
+
+"magnifier.title" = "Local magnifier";
+
+"magnifier.enabled" = "Draw a magnified region";
+
+"magnifier.placement" = "Position";
+
+"magnifier.factor" = "Magnification";
+
+"magnifier.clear" = "Clear regions";
+
+"magnifier.below" = "Below image";
+
+"magnifier.topLeft" = "Top left";
+
+"magnifier.topRight" = "Top right";
+
+"magnifier.bottomLeft" = "Bottom left";
+
+"magnifier.bottomRight" = "Bottom right";
+
+"magnifier.hint" = "Activate the magnifier, then drag on an image. Linked panes use the same region. Large regions are clipped within the preview; increase magnification to inspect finer details.";

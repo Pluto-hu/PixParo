@@ -75,6 +75,12 @@ The half-filled circle menu switches between light, dark and system appearance a
 
 The export menu supports the current source page or selected pictures as SVG. Images are embedded PNG data and captions are vector text. Viewports, rotation, grid positions, gaps and caption styling are retained. All SVG exports trim unused outer grid rows and columns while preserving holes and relative cell positions. Backgrounds are always transparent, independent of the application theme; captions use the configured color (black by default), and rotated PNGs retain their alpha. Selection decorations are omitted. Photos remain raster images inside the standalone SVG.
 
+## Local magnifier
+
+Click the magnifying-glass toolbar button, then drag on an image without a modifier to select a region. The orange rectangle marks the source. Linked panes use the same normalized region; unlink to choose regions independently. The adjacent arrow opens controls for 1.25×–16× magnification and placement below the image or in any of its four corners. Below-image previews sit above captions without resizing the original image.
+
+Preview windows are bounded: magnification is relative to the current main-image display scale, and enlarged content is centered and clipped if it exceeds the preview. Clear regions to redraw, or turn the tool off to resume normal panning. Command-drag remains multi-image selection. Position and factor persist, but selection mode starts off on launch. Regions carry across samples and reset when reopening/rescanning a dataset. The tool uses decoded images in memory and does not rewrite or reread source files. PNG/TIFF and transparent SVG exports include the magnified view, source rectangle and factor label.
+
 ## Validate
 
 ```bash

@@ -73,16 +73,17 @@ struct PresentationGeometry: Equatable {
     let pageCount: Int
     let imageSize: CGSize
     let captionHeight: CGFloat
+    let magnifierHeight: CGFloat
     let horizontalGap: CGFloat
     let verticalGap: CGFloat
 
-    var cellSize: CGSize { CGSize(width: imageSize.width, height: imageSize.height + captionHeight) }
+    var cellSize: CGSize { CGSize(width: imageSize.width, height: imageSize.height + magnifierHeight + captionHeight) }
     var canvasSize: CGSize {
         CGSize(width: cellSize.width * CGFloat(columns) + horizontalGap * CGFloat(columns - 1),
                height: cellSize.height * CGFloat(rows) + verticalGap * CGFloat(rows - 1))
     }
 
-    init(settings: PresentationSettings, paneCount: Int, presetColumns: Int, viewportWidth: CGFloat, imageAspect: CGFloat) {
+    init(settings: PresentationSettings, paneCount: Int, presetColumns: Int, viewportWidth: CGFloat, imageAspect: CGFloat, magnifierBelow: Bool = false) {
         let settings = settings.sanitized()
         columns = settings.customGrid ? settings.columns : min(max(paneCount, 1), max(1, presetColumns))
         rows = settings.customGrid ? settings.rows : max(1, (paneCount + columns - 1) / columns)
@@ -94,6 +95,7 @@ struct PresentationGeometry: Equatable {
         let width = max(40, (safeWidth - horizontalGap * CGFloat(columns - 1)) / CGFloat(columns)) * CGFloat(settings.scale)
         let aspect = imageAspect.isFinite && imageAspect > 0 ? imageAspect : 4.0 / 3.0
         imageSize = CGSize(width: width, height: width / aspect)
+        magnifierHeight = magnifierBelow ? max(60 * settings.scale, min(imageSize.height * 0.6, 240 * settings.scale)) + 8 : 0
         captionHeight = settings.showCaptions ? PresentationSettings.captionHeight : 0
     }
 
@@ -116,6 +118,27 @@ struct ImageViewportGeometry {
     let containerSize: CGSize
     let viewport: ViewportState
     let sizing: ImageSizing
+
+    func sourcePoint(at point: CGPoint, clamped: Bool = false) -> CGPoint? {
+        let rect = imageRect
+        let angle = -CGFloat(viewport.rotationQuarterTurns) * .pi / 2
+        let x = point.x - rect.midX, y = point.y - rect.midY
+        let u = (x * cos(angle) - y * sin(angle)) / max(imageSize.width * scale, 0.0001) + 0.5
+        let v = (x * sin(angle) + y * cos(angle)) / max(imageSize.height * scale, 0.0001) + 0.5
+        guard clamped || ((0...1).contains(u) && (0...1).contains(v)) else { return nil }
+        return CGPoint(x: min(max(u, 0), 1), y: min(max(v, 0), 1))
+    }
+
+    func sourceRectInView(_ region: CGRect) -> CGRect {
+        let angle = CGFloat(viewport.rotationQuarterTurns) * .pi / 2
+        let points = [CGPoint(x: region.minX, y: region.minY), CGPoint(x: region.maxX, y: region.minY),
+                      CGPoint(x: region.minX, y: region.maxY), CGPoint(x: region.maxX, y: region.maxY)].map { p in
+            let x = (p.x - 0.5) * imageSize.width * scale, y = (p.y - 0.5) * imageSize.height * scale
+            return CGPoint(x: x * cos(angle) - y * sin(angle) + imageRect.midX, y: x * sin(angle) + y * cos(angle) + imageRect.midY)
+        }
+        let xs = points.map(\.x), ys = points.map(\.y)
+        return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+    }
 
     var wholeImageScale: CGFloat {
         max(0.0001, min(containerSize.width / max(rotatedSize.width, 1), containerSize.height / max(rotatedSize.height, 1)))

@@ -325,3 +325,25 @@
 "export.svg.all" = "Aktuelles Layout als SVG exportieren…";
 
 "export.svg.selected" = "Ausgewählte Bilder als SVG exportieren…";
+
+"magnifier.title" = "Lokale Lupe";
+
+"magnifier.enabled" = "Vergrößerungsbereich zeichnen";
+
+"magnifier.placement" = "Anzeigeposition";
+
+"magnifier.factor" = "Vergrößerung";
+
+"magnifier.clear" = "Bereiche löschen";
+
+"magnifier.below" = "Unter dem Bild";
+
+"magnifier.topLeft" = "Oben links";
+
+"magnifier.topRight" = "Oben rechts";
+
+"magnifier.bottomLeft" = "Unten links";
+
+"magnifier.bottomRight" = "Unten rechts";
+
+"magnifier.hint" = "Lupe aktivieren und auf dem Bild ziehen. Verknüpfte Bilder zeigen denselben Bereich. Große Ausschnitte werden mittig im Vorschaufenster beschnitten.";

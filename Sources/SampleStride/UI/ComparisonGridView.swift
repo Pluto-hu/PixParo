@@ -27,7 +27,7 @@ struct ComparisonGridView: View {
                 ) {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(geometry.cellSize.width), spacing: geometry.horizontalGap, alignment: .top), count: geometry.columns), alignment: .leading, spacing: geometry.verticalGap) {
                         ForEach(Array(store.visiblePanes[geometry.range(page: page, paneCount: store.visiblePanes.count)])) { pane in
-                            ImagePaneView(store: store, pane: pane)
+                            ImagePaneView(store: store, pane: pane, imageHeight: geometry.imageSize.height, magnifierHeight: geometry.magnifierHeight)
                                 .frame(width: geometry.cellSize.width, height: geometry.cellSize.height)
                         }
                     }
@@ -35,7 +35,7 @@ struct ComparisonGridView: View {
                     .overlay {
                         if store.isWipeCompareActive, geometry.pageCount == 1 {
                             WipeDividerOverlay(store: store)
-                                .padding(.bottom, geometry.captionHeight)
+                                .padding(.bottom, geometry.captionHeight + geometry.magnifierHeight)
                         }
                     }
                     .frame(minWidth: proxy.size.width, minHeight: max(0, proxy.size.height - (geometry.pageCount > 1 ? 32 : 0)), alignment: .topLeading)

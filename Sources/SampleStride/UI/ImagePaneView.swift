@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 struct ImagePaneView: View {
     var store: WorkspaceStore
     var pane: ImagePaneState
+    var imageHeight: CGFloat
+    var magnifierHeight: CGFloat
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -33,14 +35,29 @@ struct ImagePaneView: View {
                                 guard pane.loadedImage?.url == loadedImage.url else { return }
                                 store.updatePixelReadout(normalizedPoint: point, from: pane.id)
                             }
-                        }
+                        },
+                        allowsMagnifierSelection: store.magnifier.isEnabled,
+                        magnifierRegion: store.magnifierRegion(for: pane),
+                        onMagnifierRegionChange: { store.setMagnifierRegion($0, from: pane.id) }
                     )
                 } else {
                     emptyState
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity)
+            .frame(height: imageHeight)
             .background(Color(nsColor: .black))
+
+            if magnifierHeight > 0 {
+                Group {
+                    if let image = store.displayCGImage(for: pane), let spec = store.magnifierRegion(for: pane) {
+                        MagnifiedRegionView(image: image, viewport: pane.viewport, spec: spec, mainHeight: imageHeight, sizing: store.presentation.sizing)
+                    } else { Color.clear }
+                }
+                .frame(height: magnifierHeight - min(8, magnifierHeight / 4))
+                .padding(.top, min(8, magnifierHeight / 4))
+                .allowsHitTesting(false)
+            }
 
             if store.presentation.showCaptions {
                 Text(pane.title)

@@ -74,7 +74,8 @@ enum ComparisonExportViewportRenderer {
 
         let transform = NSAffineTransform()
         transform.translateX(by: canvasSize.width / 2, yBy: canvasSize.height / 2)
-        transform.rotate(byDegrees: CGFloat(rotationQuarterTurns * 90))
+        // Bitmap contexts are not flipped; match clockwise rotation in the live NSView.
+        transform.rotate(byDegrees: -CGFloat(normalizedTurns * 90))
         transform.concat()
 
         let nsImage = NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))

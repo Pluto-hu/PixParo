@@ -18,11 +18,16 @@ struct ImageCanvasView: NSViewRepresentable {
     var onCropRectChange: ((CGRect) -> Void)?
     var sizing: ImageSizing = .fit
     var onImageCursorMove: ((CGPoint) -> Void)?
+    var allowsMagnifierSelection = false
+    var magnifierRegion: MagnifierRegion?
+    var onMagnifierRegionChange: ((CGRect) -> Void)?
 
     func makeNSView(context: Context) -> ComparisonCanvasSurface { ComparisonCanvasSurface() }
 
     func updateNSView(_ view: ComparisonCanvasSurface, context: Context) {
+        view.prepareForImage(loadedImage.url)
         view.image = NSImage(cgImage: displayCGImage, size: NSSize(width: displayCGImage.width, height: displayCGImage.height))
+        view.sourceCGImage = displayCGImage
         view.imageSize = CGSize(width: displayCGImage.width, height: displayCGImage.height)
         view.viewport = viewport.clamped()
         view.sizing = sizing
@@ -35,6 +40,10 @@ struct ImageCanvasView: NSViewRepresentable {
         view.onSelect = onSelect
         view.onCropRectChange = onCropRectChange
         view.onImageCursorMove = onImageCursorMove
+        view.allowsMagnifierSelection = allowsMagnifierSelection
+        view.magnifierRegion = magnifierRegion
+        view.onMagnifierRegionChange = onMagnifierRegionChange
+        view.window?.invalidateCursorRects(for: view)
         view.needsDisplay = true
         view.scheduleGeometryReport()
     }
@@ -44,11 +53,23 @@ struct ImageCanvasView: NSViewRepresentable {
         view.onImageCursorMove = nil
         view.onSelect = {}
         view.onCropRectChange = nil
+        view.onMagnifierRegionChange = nil
     }
 }
 
 final class ComparisonCanvasSurface: NSView {
     var image: NSImage?
+    var sourceCGImage: CGImage?
+    var allowsMagnifierSelection = false
+    var magnifierRegion: MagnifierRegion?
+    var onMagnifierRegionChange: ((CGRect) -> Void)?
+    private var regionStart: CGPoint?
+    private var regionPreview: CGRect?
+    private var contentURL: URL?
+    private var cachedSource: CGImage?
+    private var cachedRegion: MagnifierRegion?
+    private var cachedRotation = 0
+    private var cachedCrop: CGImage?
     var imageSize = CGSize(width: 1, height: 1)
     var viewport = ViewportState()
     var sizing: ImageSizing = .fit
@@ -72,6 +93,14 @@ final class ComparisonCanvasSurface: NSView {
     override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric) }
     private var geometry: ImageViewportGeometry { ImageViewportGeometry(imageSize: imageSize, containerSize: bounds.size, viewport: viewport, sizing: sizing) }
     private var displayScale: CGFloat { geometry.scale }
+
+    func prepareForImage(_ url: URL) {
+        if contentURL != url {
+            regionStart = nil; regionPreview = nil; lastDrag = nil
+            cropDragStartNormalized = nil; cropDragPreviewRect = nil
+        }
+        contentURL = url
+    }
 
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
@@ -120,6 +149,14 @@ final class ComparisonCanvasSurface: NSView {
         onViewportChange(viewport)
     }
 
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if allowsMagnifierSelection {
+            let rect = geometry.imageRect.intersection(bounds)
+            if !rect.isNull { addCursorRect(rect, cursor: .crosshair) }
+        }
+    }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
@@ -155,6 +192,22 @@ final class ComparisonCanvasSurface: NSView {
             path.stroke()
         }
         NSGraphicsContext.restoreGraphicsState()
+        if allowsMagnifierSelection, let region = regionPreview ?? magnifierRegion?.rect {
+            MagnifierRenderer.color.setStroke()
+            let path = NSBezierPath(rect: geometry.sourceRectInView(region))
+            path.lineWidth = 1.5
+            path.stroke()
+        }
+        if let spec = magnifierRegion, spec.settings.placement != .below, let source = sourceCGImage {
+            if cachedSource !== source || cachedRegion?.rect != spec.rect || cachedRotation != viewport.rotationQuarterTurns {
+                cachedCrop = MagnifierRenderer.crop(source, region: spec.rect, rotation: viewport.rotationQuarterTurns)
+                cachedSource = source; cachedRegion = spec; cachedRotation = viewport.rotationQuarterTurns
+            }
+            if let crop = cachedCrop {
+                let frame = MagnifierGeometry.previewFrame(imageSize: bounds.size, belowHeight: 0, settings: spec.settings)
+                MagnifierRenderer.drawPreview(crop, frame: frame, mainScale: geometry.scale, settings: spec.settings)
+            }
+        }
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -162,6 +215,16 @@ final class ComparisonCanvasSurface: NSView {
         let point = convert(event.locationInWindow, from: nil)
         guard containsImage(at: point) else { super.mouseDown(with: event); return }
         onSelect()
+        if let spec = magnifierRegion, spec.settings.placement != .below,
+           MagnifierGeometry.previewFrame(imageSize: bounds.size, belowHeight: 0, settings: spec.settings).contains(point) {
+            return // The inset is a preview, not an untransformed source region.
+        }
+        if allowsMagnifierSelection {
+            regionStart = geometry.sourcePoint(at: point)
+            regionPreview = nil
+            lastDrag = nil
+            return
+        }
         if allowsCropEditing && showCropOverlay && event.modifierFlags.contains(.option) {
             cropDragStartNormalized = normalizedImagePoint(from: point)
         } else { lastDrag = point }
@@ -170,7 +233,13 @@ final class ComparisonCanvasSurface: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        if let start = cropDragStartNormalized, let end = normalizedImagePoint(from: point) {
+        if let start = regionStart {
+            let bounded = CGPoint(x: min(max(point.x, 0), bounds.width), y: min(max(point.y, 0), bounds.height))
+            if let end = geometry.sourcePoint(at: bounded, clamped: true) {
+                regionPreview = MagnifierGeometry.region(from: start, to: end)
+                needsDisplay = true
+            }
+        } else if let start = cropDragStartNormalized, let end = normalizedImagePoint(from: point) {
             cropDragPreviewRect = cropRect(from: start, to: end)
             needsDisplay = true
         } else if let lastDrag {
@@ -180,6 +249,12 @@ final class ComparisonCanvasSurface: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if let rect = regionPreview {
+            let selected = geometry.sourceRectInView(rect)
+            if selected.width >= 3, selected.height >= 3 { onMagnifierRegionChange?(rect) }
+        }
+        regionStart = nil; regionPreview = nil
+        needsDisplay = true
         if let rect = cropDragPreviewRect { onCropRectChange?(rect) }
         cropDragStartNormalized = nil; cropDragPreviewRect = nil; lastDrag = nil
     }

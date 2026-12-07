@@ -325,3 +325,25 @@
 "export.svg.all" = "Exportar disposição atual como SVG…";
 
 "export.svg.selected" = "Exportar imagens selecionadas como SVG…";
+
+"magnifier.title" = "Lupa local";
+
+"magnifier.enabled" = "Desenhar área ampliada";
+
+"magnifier.placement" = "Posição";
+
+"magnifier.factor" = "Ampliação";
+
+"magnifier.clear" = "Limpar áreas";
+
+"magnifier.below" = "Abaixo da imagem";
+
+"magnifier.topLeft" = "Canto superior esquerdo";
+
+"magnifier.topRight" = "Canto superior direito";
+
+"magnifier.bottomLeft" = "Canto inferior esquerdo";
+
+"magnifier.bottomRight" = "Canto inferior direito";
+
+"magnifier.hint" = "Ative a lupa e arraste na imagem. Imagens vinculadas usam a mesma área. Áreas grandes são recortadas no centro da prévia.";
