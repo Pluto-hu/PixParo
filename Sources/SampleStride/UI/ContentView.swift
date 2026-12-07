@@ -30,7 +30,7 @@ struct ContentView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Divider()
             }
-            WorkspaceStatusBar(message: store.statusMessage)
+            WorkspaceStatusBar(store: store)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

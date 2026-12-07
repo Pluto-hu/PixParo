@@ -5,7 +5,7 @@ struct PresentationControls: View {
     @Bindable var store: WorkspaceStore
     var section: Section
     @State private var hexColor = "#000000"
-    enum Section { case layout, scale, spacing, caption }
+    enum Section { case layout, spacing, caption }
 
     private var color: Binding<Color> {
         Binding(get: {
@@ -20,7 +20,6 @@ struct PresentationControls: View {
         VStack(alignment: .leading, spacing: 14) {
             switch section {
             case .layout: layoutControls
-            case .scale: scaleControls
             case .spacing: spacingControls
             case .caption: captionControls
             }
@@ -39,24 +38,6 @@ struct PresentationControls: View {
             Picker(L10n.string("dataset.layout.sizing"), selection: $store.presentation.sizing) {
                 ForEach(ImageSizing.allCases) { sizing in Text(sizing.title).tag(sizing) }
             }
-        }
-    }
-
-    private var scaleControls: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(L10n.string("dataset.layout.scale")).font(.headline)
-            HStack {
-                Button { store.scalePresentation(by: max(0.25, store.presentation.scale - 0.01) / store.presentation.scale) } label: { Image(systemName: "minus") }
-                Slider(value: Binding(get: { store.presentation.scale }, set: { store.scalePresentation(by: $0 / store.presentation.scale) }), in: 0.25...3, step: 0.01)
-                    .accessibilityLabel(L10n.string("dataset.layout.scale"))
-                Button { store.scalePresentation(by: min(3, store.presentation.scale + 0.01) / store.presentation.scale) } label: { Image(systemName: "plus") }
-            }
-            HStack {
-                Text(store.presentation.scale, format: .percent.precision(.fractionLength(1))).monospacedDigit()
-                Spacer()
-                Button(L10n.string("dataset.layout.reset_scale")) { store.scalePresentation(by: 1 / store.presentation.scale); store.fitAllImages() }
-            }
-            Text(L10n.string("dataset.layout.scale_hint")).font(.caption).foregroundStyle(.secondary)
         }
     }
 

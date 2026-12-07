@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Foundation
 import Testing
 @testable import SampleStride
@@ -41,12 +42,12 @@ import Testing
     canvas.imageSize = CGSize(width: 640, height: 480)
     root.addSubview(canvas)
     let imagePoint = canvas.convert(CGPoint(x: 160, y: 160), to: root)
-    #expect(CommandScrollRegion.imageCanvas(at: imagePoint, in: root) === canvas)
+    #expect(ComparisonScrollView.imageCanvas(at: imagePoint, in: root) === canvas)
     let letterboxPoint = canvas.convert(CGPoint(x: 160, y: 10), to: root)
-    #expect(CommandScrollRegion.imageCanvas(at: letterboxPoint, in: root) == nil)
-    #expect(CommandScrollRegion.imageCanvas(at: CGPoint(x: 700, y: 500), in: root) == nil)
+    #expect(ComparisonScrollView.imageCanvas(at: letterboxPoint, in: root) == nil)
+    #expect(ComparisonScrollView.imageCanvas(at: CGPoint(x: 700, y: 500), in: root) == nil)
     canvas.isHidden = true
-    #expect(CommandScrollRegion.imageCanvas(at: imagePoint, in: root) == nil)
+    #expect(ComparisonScrollView.imageCanvas(at: imagePoint, in: root) == nil)
 }
 
 @Test @MainActor func imageWheelZoomKeepsFrameFixedAndSelectsTheHoveredPane() {
@@ -112,4 +113,100 @@ import Testing
     canvas.imageSize = CGSize(width: 16000, height: 12000)
     canvas.commandScroll(at: CGPoint(x: 160, y: 120), deltaY: 1, precise: false)
     #expect(abs(canvas.viewport.zoomScale - 0.02 * exp(0.04)) < 0.000001)
+}
+
+private func commandWheelEvent() throws -> NSEvent {
+    let cg = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 1, wheel2: 0, wheel3: 0))
+    cg.flags = .maskCommand
+    return try #require(NSEvent(cgEvent: cg))
+}
+
+@Test @MainActor func nativeScrollViewReceivesActualCommandWheelEventsOverBlankSpace() throws {
+    let scroll = ComparisonScrollView(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+    scroll.documentView = NSView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+    var factors: [CGFloat] = []
+    scroll.onLayoutZoom = { factors.append($0) }
+    let event = try commandWheelEvent()
+    #expect(event.modifierFlags.contains(.command))
+    #expect(event.type == .scrollWheel)
+    scroll.scrollWheel(with: event)
+    #expect(factors.count == 1)
+    #expect(abs((factors.first ?? 0) - exp(0.01)) < 0.000001)
+}
+
+@Test @MainActor func letterboxWheelEventsBubbleFromCanvasIntoNativeLayoutScroll() throws {
+    let scroll = ComparisonScrollView(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
+    let root = ComparisonDocumentView(rootView: AnyView(Color.clear))
+    root.sizingOptions = []
+    root.frame = CGRect(x: 0, y: 0, width: 400, height: 400)
+    let canvas = ComparisonCanvasSurface(frame: CGRect(x: 0, y: 0, width: 320, height: 320))
+    canvas.image = NSImage(size: CGSize(width: 640, height: 480))
+    canvas.imageSize = CGSize(width: 640, height: 480)
+    root.addSubview(canvas)
+    scroll.documentView = root
+    #expect(canvas.nextResponder === root)
+    var factors: [CGFloat] = []
+    scroll.onLayoutZoom = { factors.append($0) }
+    let event = try commandWheelEvent()
+    #expect(!canvas.containsImage(at: canvas.convert(event.locationInWindow, from: nil)))
+    canvas.scrollWheel(with: event)
+    #expect(factors.count == 1)
+    #expect(canvas.viewport.zoomMode == .fit)
+}
+
+@Test @MainActor func nativeScrollRoutesImageAndEmptyCellsToSeparateZoomTargets() {
+    let scroll = ComparisonScrollView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+    let root = NSView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+    let canvas = ComparisonCanvasSurface(frame: CGRect(x: 10, y: 100, width: 320, height: 320))
+    canvas.image = NSImage(size: CGSize(width: 640, height: 480))
+    canvas.imageSize = CGSize(width: 640, height: 480)
+    root.addSubview(canvas)
+    scroll.documentView = root
+    var layoutChanges = 0
+    scroll.onLayoutZoom = { _ in layoutChanges += 1 }
+    scroll.commandScroll(at: canvas.convert(CGPoint(x: 160, y: 160), to: root), deltaY: 1, precise: false)
+    #expect(canvas.viewport.zoomMode == .manual)
+    #expect(layoutChanges == 0)
+    scroll.commandScroll(at: CGPoint(x: 700, y: 500), deltaY: 1, precise: false)
+    #expect(layoutChanges == 1)
+}
+
+@Test @MainActor func nativeScrollDocumentFillsViewportAndRetainsScrollPositionOnResize() {
+    let scroll = ComparisonScrollView(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+    scroll.documentView = NSView(frame: CGRect(x: 0, y: 0, width: 1600, height: 1200))
+    scroll.documentSize = CGSize(width: 1600, height: 1200)
+    scroll.resizeDocument()
+    scroll.contentView.scroll(to: CGPoint(x: 100, y: 100))
+    let before = scroll.contentView.bounds.origin
+    scroll.documentSize = CGSize(width: 1800, height: 1400)
+    scroll.resizeDocument()
+    #expect(scroll.contentView.bounds.origin == before)
+    scroll.documentSize = CGSize(width: 10, height: 10)
+    scroll.resizeDocument()
+    #expect(scroll.documentView!.frame.width >= scroll.contentSize.width)
+    #expect(scroll.documentView!.frame.height >= scroll.contentSize.height)
+    #expect(scroll.contentView.bounds.origin == .zero)
+}
+
+@Test @MainActor func statusBarScaleAndResetUseSameLayoutScaleAsWheel() {
+    let previous = UserDefaults.standard.data(forKey: "presentation.settings")
+    defer {
+        if let previous { UserDefaults.standard.set(previous, forKey: "presentation.settings") }
+        else { UserDefaults.standard.removeObject(forKey: "presentation.settings") }
+    }
+    let store = WorkspaceStore()
+    store.presentation = PresentationSettings()
+    store.setPresentationScale(1.86)
+    #expect(abs(store.presentation.scale - 1.86) < 0.000001)
+    store.panes[0].viewport = ViewportState(zoomMode: .manual, zoomScale: 3.72)
+    store.resetPresentationScale()
+    #expect(store.presentation.scale == 1)
+    #expect(store.panes[0].viewport.zoomMode == .manual)
+    #expect(abs(store.panes[0].viewport.zoomScale - 2) < 0.000001)
+    store.setPresentationScale(.nan)
+    #expect(store.presentation.scale == 1)
+    store.setPresentationScale(100)
+    #expect(store.presentation.scale == 3)
+    store.setPresentationScale(0)
+    #expect(store.presentation.scale == 0.25)
 }

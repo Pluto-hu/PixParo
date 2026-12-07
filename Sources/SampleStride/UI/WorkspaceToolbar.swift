@@ -5,7 +5,6 @@ struct WorkspaceToolbar: View {
     @Bindable var settingsController: AppSettingsController
     let onOpenAdvancedSettings: () -> Void
     @State private var showsLayout = false
-    @State private var showsScale = false
     @State private var showsSpacing = false
     @State private var showsCaption = false
 
@@ -112,11 +111,6 @@ struct WorkspaceToolbar: View {
 
     private var zoomGroup: some View {
         HStack(spacing: 2) {
-            Button { showsScale.toggle() } label: {
-                toolbarLabel("slider.horizontal.3")
-            }.buttonStyle(.plain).help(L10n.string("dataset.layout.scale"))
-                .popover(isPresented: $showsScale) { PresentationControls(store: store, section: .scale) }
-
             Button(action: store.zoomOut) {
                 toolbarLabel("minus.magnifyingglass")
             }

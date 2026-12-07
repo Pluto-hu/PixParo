@@ -306,6 +306,16 @@ final class WorkspaceStore {
         return ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: grid.imageSize, viewport: pane.viewport, sizing: presentation.sizing).scale
     }
 
+    func setPresentationScale(_ scale: Double) {
+        guard scale.isFinite else { return }
+        let current = presentation.sanitized().scale
+        scalePresentation(by: min(max(scale, 0.25), 3) / current)
+    }
+
+    func resetPresentationScale() {
+        setPresentationScale(1)
+    }
+
     func scalePresentation(by factor: CGFloat) {
         guard factor.isFinite, factor > 0, factor != 1 else { return }
         let oldScale = presentation.sanitized().scale

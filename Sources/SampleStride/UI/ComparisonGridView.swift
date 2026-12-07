@@ -18,7 +18,11 @@ struct ComparisonGridView: View {
                             .disabled(page + 1 >= geometry.pageCount)
                     }.font(.caption).padding(8)
                 }
-                ScrollView([.horizontal, .vertical]) {
+                ComparisonScrollContainer(
+                    documentSize: CGSize(width: max(geometry.canvasSize.width, proxy.size.width),
+                                         height: max(geometry.canvasSize.height, proxy.size.height - (geometry.pageCount > 1 ? 32 : 0))),
+                    onLayoutZoom: store.scalePresentation
+                ) {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(geometry.cellSize.width), spacing: geometry.horizontalGap, alignment: .top), count: geometry.columns), alignment: .leading, spacing: geometry.verticalGap) {
                         ForEach(Array(store.visiblePanes[geometry.range(page: page, paneCount: store.visiblePanes.count)])) { pane in
                             ImagePaneView(store: store, pane: pane)
@@ -34,8 +38,8 @@ struct ComparisonGridView: View {
                     }
                     .frame(minWidth: proxy.size.width, minHeight: max(0, proxy.size.height - (geometry.pageCount > 1 ? 32 : 0)), alignment: .topLeading)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(nsColor: .windowBackgroundColor))
-                .background(ComparisonScrollRegion(onLayoutZoom: store.scalePresentation))
             }
             .overlay(alignment: .top) {
                 if store.isDatasetLoading {

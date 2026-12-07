@@ -190,7 +190,13 @@ final class ComparisonCanvasSurface: NSView {
     override func scrollWheel(with event: NSEvent) {
         if event.modifierFlags.contains(.command) {
             guard event.momentumPhase.isEmpty else { return }
-            commandScroll(at: convert(event.locationInWindow, from: nil), deltaY: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas)
+            let point = convert(event.locationInWindow, from: nil)
+            if containsImage(at: point) {
+                commandScroll(at: point, deltaY: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas)
+            } else {
+                // Letterbox space belongs to the enclosing layout, not image zoom.
+                super.scrollWheel(with: event)
+            }
         } else if viewport.zoomMode != .fit {
             pan(CGPoint(x: event.scrollingDeltaX, y: event.scrollingDeltaY))
         } else { super.scrollWheel(with: event) }
