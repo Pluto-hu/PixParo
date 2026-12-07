@@ -59,7 +59,7 @@
 "dataset.layout.fill" = "填满单元格（裁剪边缘）";
 "dataset.layout.scale" = "图像等比例缩放";
 "dataset.layout.reset_scale" = "适应宽度 · 100%";
-"dataset.layout.scale_hint" = "整组图片按相同比例缩放，超过窗口后可滚动查看。";
+"dataset.layout.scale_hint" = "按住 ⌘ 在图片上滚轮缩放框内图像，在空白处微调整体排版（单次事件最多约 1%）。不按 ⌘ 时可滚动浏览大排版。";
 "dataset.layout.spacing" = "图像间距";
 "dataset.layout.horizontal" = "横向间距";
 "dataset.layout.vertical" = "纵向间距";

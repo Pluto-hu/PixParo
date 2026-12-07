@@ -44,10 +44,16 @@ struct PresentationSettings: Codable, Equatable, Sendable {
         return result
     }
 
+    func initialDisplay() -> PresentationSettings {
+        var settings = sanitized()
+        settings.sizing = .fit
+        return settings
+    }
+
     static func load() -> PresentationSettings {
         guard let data = UserDefaults.standard.data(forKey: "presentation.settings"),
               let value = try? JSONDecoder().decode(Self.self, from: data) else { return Self() }
-        return value.sanitized()
+        return value.initialDisplay()
     }
 
     func save() {

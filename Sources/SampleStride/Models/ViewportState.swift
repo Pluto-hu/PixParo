@@ -13,10 +13,14 @@ struct ViewportState: Equatable, Sendable, Codable {
     var visibleRectNormalized: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)
     var rotationQuarterTurns: Int = 0
 
+    func fittingWholeImage() -> ViewportState {
+        ViewportState(rotationQuarterTurns: rotationQuarterTurns)
+    }
+
     func clamped() -> ViewportState {
         ViewportState(
             zoomMode: zoomMode,
-            zoomScale: min(max(zoomScale, 0.05), 20.0),
+            zoomScale: min(max(zoomScale, 0.0001), 20.0),
             normalizedCenter: normalizedCenter.clampedUnit(),
             visibleRectNormalized: visibleRectNormalized.clampedUnit(),
             rotationQuarterTurns: rotationQuarterTurns

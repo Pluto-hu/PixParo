@@ -59,7 +59,7 @@
 "dataset.layout.fill" = "Fill cell (crop edges)";
 "dataset.layout.scale" = "Image display scale";
 "dataset.layout.reset_scale" = "Fit width · 100%";
-"dataset.layout.scale_hint" = "Scales the entire image grid proportionally. Scroll to inspect a grid larger than the window.";
+"dataset.layout.scale_hint" = "Hold ⌘ and scroll over an image to zoom inside its frame; over blank space to finely scale the grid (about 1% maximum per event). Scroll without ⌘ to browse a larger grid.";
 "dataset.layout.spacing" = "Image spacing";
 "dataset.layout.horizontal" = "Horizontal gap";
 "dataset.layout.vertical" = "Vertical gap";

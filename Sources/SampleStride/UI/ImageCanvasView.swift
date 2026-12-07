@@ -188,17 +188,28 @@ final class ComparisonCanvasSurface: NSView {
     override func magnify(with event: NSEvent) { zoom(by: 1 + event.magnification) }
 
     override func scrollWheel(with event: NSEvent) {
-        if !event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
-            zoom(by: exp(-event.scrollingDeltaY * 0.015))
+        if event.modifierFlags.contains(.command) {
+            guard event.momentumPhase.isEmpty else { return }
+            commandScroll(at: convert(event.locationInWindow, from: nil), deltaY: event.scrollingDeltaY, precise: event.hasPreciseScrollingDeltas)
         } else if viewport.zoomMode != .fit {
             pan(CGPoint(x: event.scrollingDeltaX, y: event.scrollingDeltaY))
         } else { super.scrollWheel(with: event) }
     }
 
+    func containsImage(at point: CGPoint) -> Bool {
+        image != nil && bounds.contains(point) && geometry.imageRect.contains(point)
+    }
+
+    func commandScroll(at point: CGPoint, deltaY: CGFloat, precise: Bool) {
+        guard containsImage(at: point) else { return }
+        onSelect()
+        zoom(by: WheelZoom.factor(deltaY: deltaY, precise: precise, target: .image))
+    }
+
     private func zoom(by factor: CGFloat) {
         guard factor.isFinite && factor > 0 else { return }
         var next = viewport
-        next.zoomScale = min(max(geometry.scale * factor, 0.05), 20)
+        next.zoomScale = min(max(geometry.scale * factor, 0.0001), 20)
         next.zoomMode = .manual
         commit(next)
     }

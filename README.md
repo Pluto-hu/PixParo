@@ -65,6 +65,8 @@ Four toolbar popovers control **Custom layout**, **Image display scale**, **Imag
 
 Image cells follow the reference image aspect ratio. Full-image mode preserves every pixel; fill mode preserves proportions and crops edges when source ratios differ. Titles are centered in a fixed-height single-line band below each image. Font family, size, color (picker or HEX), and long titles cannot change image geometry. Filenames and metadata no longer overlay images. Layout settings persist in workspaces and local preferences; PNG/TIFF exports include the current source page, spacing, and caption styles.
 
+Command-scroll over image pixels zooms within the existing pane (respecting linked viewports). Over letterbox space, captions, gaps, or unused cells it scales the grid, capped at about 1% per event with finer trackpad increments. Ordinary scrolling remains unchanged. Startup restores whole-image fit while keeping rotation; explicitly opened saved workspaces retain their saved viewports. Layout zoom controls use 1% increments and keep manually zoomed content proportional to its frame.
+
 ## Validate
 
 ```bash

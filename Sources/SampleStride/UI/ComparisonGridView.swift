@@ -35,6 +35,7 @@ struct ComparisonGridView: View {
                     .frame(minWidth: proxy.size.width, minHeight: max(0, proxy.size.height - (geometry.pageCount > 1 ? 32 : 0)), alignment: .topLeading)
                 }
                 .background(Color(nsColor: .windowBackgroundColor))
+                .background(ComparisonScrollRegion(onLayoutZoom: store.scalePresentation))
             }
             .overlay(alignment: .top) {
                 if store.isDatasetLoading {

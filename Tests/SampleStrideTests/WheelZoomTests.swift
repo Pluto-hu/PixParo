@@ -1,0 +1,115 @@
+import AppKit
+import Foundation
+import Testing
+@testable import SampleStride
+
+@Test func layoutWheelStepsAreSmallBoundedAndReversible() {
+    for precise in [false, true] {
+        for delta: CGFloat in [0.1, 1, 10, 1000] {
+            let up = WheelZoom.factor(deltaY: delta, precise: precise, target: .layout)
+            let down = WheelZoom.factor(deltaY: -delta, precise: precise, target: .layout)
+            #expect(up > 1 && up <= exp(0.01) + 0.000001)
+            #expect(down < 1 && down >= exp(-0.01) - 0.000001)
+            #expect(abs(up * down - 1) < 0.000001)
+        }
+    }
+    #expect(WheelZoom.factor(deltaY: 1, precise: true, target: .layout) < WheelZoom.factor(deltaY: 10, precise: true, target: .layout))
+    #expect(WheelZoom.factor(deltaY: .nan, precise: true, target: .layout) == 1)
+    #expect(WheelZoom.factor(deltaY: 0, precise: false, target: .image) == 1)
+}
+
+@Test func defaultFitShowsWholePortraitLandscapeAndRotatedImages() {
+    #expect(PresentationSettings().sizing == .fit)
+    for size in [CGSize(width: 640, height: 480), CGSize(width: 400, height: 1200), CGSize(width: 4000, height: 300)] {
+        for rotation in 0..<4 {
+            let bounds = CGSize(width: 320, height: 240)
+            let geometry = ImageViewportGeometry(imageSize: size, containerSize: bounds,
+                viewport: ViewportState(rotationQuarterTurns: rotation), sizing: PresentationSettings().sizing)
+            let rect = geometry.imageRect
+            #expect(rect.minX >= -0.000001 && rect.minY >= -0.000001)
+            #expect(rect.maxX <= bounds.width + 0.000001 && rect.maxY <= bounds.height + 0.000001)
+            #expect(abs(geometry.visibleRect.width - 1) < 0.000001)
+            #expect(abs(geometry.visibleRect.height - 1) < 0.000001)
+        }
+    }
+}
+
+@Test @MainActor func scrollRoutingDistinguishesImagePixelsFromLetterboxGapsAndHiddenPanes() {
+    let root = NSView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+    let canvas = ComparisonCanvasSurface(frame: CGRect(x: 10, y: 100, width: 320, height: 320))
+    canvas.image = NSImage(size: CGSize(width: 640, height: 480))
+    canvas.imageSize = CGSize(width: 640, height: 480)
+    root.addSubview(canvas)
+    let imagePoint = canvas.convert(CGPoint(x: 160, y: 160), to: root)
+    #expect(CommandScrollRegion.imageCanvas(at: imagePoint, in: root) === canvas)
+    let letterboxPoint = canvas.convert(CGPoint(x: 160, y: 10), to: root)
+    #expect(CommandScrollRegion.imageCanvas(at: letterboxPoint, in: root) == nil)
+    #expect(CommandScrollRegion.imageCanvas(at: CGPoint(x: 700, y: 500), in: root) == nil)
+    canvas.isHidden = true
+    #expect(CommandScrollRegion.imageCanvas(at: imagePoint, in: root) == nil)
+}
+
+@Test @MainActor func imageWheelZoomKeepsFrameFixedAndSelectsTheHoveredPane() {
+    let canvas = ComparisonCanvasSurface(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+    canvas.image = NSImage(size: CGSize(width: 640, height: 480))
+    canvas.imageSize = CGSize(width: 640, height: 480)
+    var selections = 0
+    var reported: ViewportState?
+    canvas.onSelect = { selections += 1 }
+    canvas.onViewportChange = { reported = $0 }
+    let frame = canvas.frame
+    canvas.commandScroll(at: CGPoint(x: 160, y: 120), deltaY: 1, precise: false)
+    #expect(selections == 1)
+    #expect(reported?.zoomMode == .manual)
+    #expect(abs((reported?.zoomScale ?? 0) - 0.5 * exp(0.04)) < 0.000001)
+    #expect(canvas.frame == frame)
+    canvas.commandScroll(at: CGPoint(x: 160, y: 120), deltaY: -1, precise: false)
+    #expect(abs(canvas.viewport.zoomScale - 0.5) < 0.000001)
+}
+
+@Test @MainActor func layoutZoomScalesFramesAndManualContentsTogetherWithLimits() {
+    let previous = UserDefaults.standard.data(forKey: "presentation.settings")
+    defer {
+        if let previous { UserDefaults.standard.set(previous, forKey: "presentation.settings") }
+        else { UserDefaults.standard.removeObject(forKey: "presentation.settings") }
+    }
+    let store = WorkspaceStore()
+    store.presentation = PresentationSettings()
+    store.panes[0].viewport = ViewportState(zoomMode: .manual, zoomScale: 2)
+    let before = store.presentationGeometry(viewportWidth: 800).imageSize
+    store.scalePresentation(by: exp(0.01))
+    #expect(abs(store.presentation.scale - exp(0.01)) < 0.000001)
+    #expect(abs(store.panes[0].viewport.zoomScale - 2 * exp(0.01)) < 0.000001)
+    #expect(store.panes[1].viewport.zoomMode == .fit)
+    let after = store.presentationGeometry(viewportWidth: 800).imageSize
+    #expect(abs(after.width / before.width - exp(0.01)) < 0.000001)
+    store.scalePresentation(by: 100)
+    #expect(store.presentation.scale == 3)
+    store.scalePresentation(by: 0.0001)
+    #expect(store.presentation.scale == 0.25)
+    store.presentation.sizing = .fill
+    store.fitAllImages()
+    #expect(store.presentation.sizing == .fit)
+    #expect(store.panes.allSatisfy { $0.viewport.zoomMode == .fit })
+}
+
+@Test func startupDisplayDropsAutomaticCroppingButKeepsLayoutAndRotation() {
+    var settings = PresentationSettings(customGrid: true, rows: 2, columns: 3, scale: 1.2)
+    settings.sizing = .fill
+    let initial = settings.initialDisplay()
+    #expect(initial.sizing == .fit)
+    #expect(initial.rows == 2 && initial.columns == 3 && initial.scale == 1.2)
+    let saved = ViewportState(zoomMode: .manual, zoomScale: 4, normalizedCenter: CGPoint(x: 0.1, y: 0.9), rotationQuarterTurns: 3)
+    let fitted = saved.fittingWholeImage()
+    #expect(fitted.zoomMode == .fit)
+    #expect(fitted.normalizedCenter == CGPoint(x: 0.5, y: 0.5))
+    #expect(fitted.rotationQuarterTurns == 3)
+}
+
+@Test @MainActor func firstWheelStepOnLargeImageDoesNotJumpToFivePercentScale() {
+    let canvas = ComparisonCanvasSurface(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+    canvas.image = NSImage(size: CGSize(width: 16000, height: 12000))
+    canvas.imageSize = CGSize(width: 16000, height: 12000)
+    canvas.commandScroll(at: CGPoint(x: 160, y: 120), deltaY: 1, precise: false)
+    #expect(abs(canvas.viewport.zoomScale - 0.02 * exp(0.04)) < 0.000001)
+}

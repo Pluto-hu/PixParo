@@ -306,14 +306,32 @@ final class WorkspaceStore {
         return ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: grid.imageSize, viewport: pane.viewport, sizing: presentation.sizing).scale
     }
 
+    func scalePresentation(by factor: CGFloat) {
+        guard factor.isFinite, factor > 0, factor != 1 else { return }
+        let oldScale = presentation.sanitized().scale
+        let newScale = min(max(oldScale * factor, 0.25), 3)
+        let ratio = newScale / oldScale
+        guard ratio != 1 else { return }
+        // Zoomed content grows with its frame; fit viewports remain automatic.
+        for pane in panes where pane.viewport.zoomMode != .fit {
+            var viewport = pane.viewport
+            viewport.zoomScale = (viewport.zoomMode == .actual ? 1 : viewport.zoomScale) * ratio
+            viewport.zoomMode = .manual
+            pane.viewport = viewport.clamped()
+        }
+        presentation.scale = newScale
+    }
+
     func fitAllImages() {
+        presentation.sizing = .fit
         for pane in panes {
-            pane.viewport = ViewportState(rotationQuarterTurns: pane.viewport.rotationQuarterTurns)
+            pane.viewport = pane.viewport.fittingWholeImage()
         }
         scheduleWorkspaceSnapshotSave()
     }
 
     func fitToWindow() {
+        presentation.sizing = .fit
         mutateActiveViewport { viewport in
             viewport.zoomMode = .fit
         }
@@ -1674,14 +1692,14 @@ final class WorkspaceStore {
         }
 
         layout = snapshot.restoredLayout
-        presentation = (snapshot.presentation ?? PresentationSettings()).sanitized()
+        presentation = (snapshot.presentation ?? PresentationSettings()).initialDisplay()
         layoutPage = 0
         linkMode = snapshot.linkMode
 
         if var configuration = snapshot.dataset {
-            if snapshot.presentation == nil { configuration.viewports = Array(repeating: ViewportState(), count: panes.count) }
-            for state in snapshot.panes {
-                if let viewport = state.viewport { panes.first(where: { $0.slot == state.slot })?.viewport = viewport }
+            configuration.viewports = panes.map { pane in
+                let saved = snapshot.panes.first { $0.slot == pane.slot }?.viewport
+                return (saved ?? ViewportState()).fittingWholeImage()
             }
             dataset.restore(configuration)
             return
@@ -1692,7 +1710,7 @@ final class WorkspaceStore {
             }
 
             let fileURL = URL(fileURLWithPath: paneState.filePath)
-            load(url: fileURL, into: pane, restoringViewport: paneState.viewport)
+            load(url: fileURL, into: pane, restoringViewport: (paneState.viewport ?? ViewportState()).fittingWholeImage())
         }
 
         statusMessage = L10n.string("status.workspace_snapshot_restored")
