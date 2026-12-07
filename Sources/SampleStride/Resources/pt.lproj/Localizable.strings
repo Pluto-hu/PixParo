@@ -346,4 +346,14 @@
 
 "magnifier.bottomRight" = "Canto inferior direito";
 
-"magnifier.hint" = "Ative a lupa e arraste na imagem. Imagens vinculadas usam a mesma área. Áreas grandes são recortadas no centro da prévia.";
+"magnifier.hint" = "A sobreposição acompanha a seleção. A prévia abaixo mantém as proporções e ajusta-se à largura principal. Imagens vinculadas partilham a área.";
+
+"magnifier.auto" = "Ajustar automaticamente à largura";
+
+"magnifier.sourceColor" = "Cor da seleção";
+
+"magnifier.borderColor" = "Cor da borda ampliada";
+
+"magnifier.showBorder" = "Mostrar borda ampliada";
+
+"magnifier.showFactor" = "Mostrar ampliação";

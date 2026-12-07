@@ -83,7 +83,7 @@ struct PresentationGeometry: Equatable {
                height: cellSize.height * CGFloat(rows) + verticalGap * CGFloat(rows - 1))
     }
 
-    init(settings: PresentationSettings, paneCount: Int, presetColumns: Int, viewportWidth: CGFloat, imageAspect: CGFloat, magnifierBelow: Bool = false) {
+    init(settings: PresentationSettings, paneCount: Int, presetColumns: Int, viewportWidth: CGFloat, imageAspect: CGFloat, magnifierHeight: CGFloat = 0) {
         let settings = settings.sanitized()
         columns = settings.customGrid ? settings.columns : min(max(paneCount, 1), max(1, presetColumns))
         rows = settings.customGrid ? settings.rows : max(1, (paneCount + columns - 1) / columns)
@@ -95,7 +95,7 @@ struct PresentationGeometry: Equatable {
         let width = max(40, (safeWidth - horizontalGap * CGFloat(columns - 1)) / CGFloat(columns)) * CGFloat(settings.scale)
         let aspect = imageAspect.isFinite && imageAspect > 0 ? imageAspect : 4.0 / 3.0
         imageSize = CGSize(width: width, height: width / aspect)
-        magnifierHeight = magnifierBelow ? max(60 * settings.scale, min(imageSize.height * 0.6, 240 * settings.scale)) + 8 : 0
+        self.magnifierHeight = magnifierHeight.isFinite ? max(0, magnifierHeight) : 0
         captionHeight = settings.showCaptions ? PresentationSettings.captionHeight : 0
     }
 

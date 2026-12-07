@@ -346,4 +346,14 @@
 
 "magnifier.bottomRight" = "右下角";
 
-"magnifier.hint" = "激活放大镜后在图像上拖动框选。联动开启时同步其他图片。放大内容超出预览框时显示中心部分，可调整倍率查看细节。";
+"magnifier.hint" = "叠加框随新选区和倍率重算尺寸；下方展示与主图等宽，保持选区比例。联动开启时同步选区。";
+
+"magnifier.auto" = "自动适配主图宽度";
+
+"magnifier.sourceColor" = "选框颜色";
+
+"magnifier.borderColor" = "放大图片边框颜色";
+
+"magnifier.showBorder" = "显示放大图片边框";
+
+"magnifier.showFactor" = "显示放大倍数";

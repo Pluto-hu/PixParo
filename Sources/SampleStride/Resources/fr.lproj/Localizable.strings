@@ -346,4 +346,14 @@
 
 "magnifier.bottomRight" = "En bas à droite";
 
-"magnifier.hint" = "Activez la loupe puis tracez une zone. Les images liées utilisent la même zone. Les grands détails sont centrés et rognés dans l’aperçu.";
+"magnifier.hint" = "Le cadre superposé suit la sélection. Sous l’image, la prévisualisation conserve les proportions et suit la largeur. Les images liées partagent la zone.";
+
+"magnifier.auto" = "Adapter automatiquement à la largeur";
+
+"magnifier.sourceColor" = "Couleur de la sélection";
+
+"magnifier.borderColor" = "Couleur du cadre agrandi";
+
+"magnifier.showBorder" = "Afficher le cadre agrandi";
+
+"magnifier.showFactor" = "Afficher le grossissement";

@@ -346,4 +346,14 @@
 
 "magnifier.bottomRight" = "Unten rechts";
 
-"magnifier.hint" = "Lupe aktivieren und auf dem Bild ziehen. Verknüpfte Bilder zeigen denselben Bereich. Große Ausschnitte werden mittig im Vorschaufenster beschnitten.";
+"magnifier.hint" = "Überlagerungen passen sich an Auswahl und Faktor an. Unter dem Bild wird die Auswahl proportional an die Bildbreite angepasst. Verknüpfte Bilder teilen die Auswahl.";
+
+"magnifier.auto" = "Automatisch an Bildbreite anpassen";
+
+"magnifier.sourceColor" = "Farbe des Auswahlrahmens";
+
+"magnifier.borderColor" = "Rahmenfarbe der Vergrößerung";
+
+"magnifier.showBorder" = "Rahmen der Vergrößerung anzeigen";
+
+"magnifier.showFactor" = "Vergrößerungsfaktor anzeigen";

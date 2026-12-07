@@ -48,8 +48,8 @@ private func quadrantImage() -> CGImage {
     let size = CGSize(width: 400, height: 300)
     for placement in MagnifierSettings.Placement.allCases {
         let settings = MagnifierSettings(isEnabled: true, placement: placement, factor: 4)
-        let frame = MagnifierGeometry.previewFrame(imageSize: size, belowHeight: 128, settings: settings)
-        if placement == .below { #expect(frame.minY > size.height && frame.maxY == size.height + 128) }
+        let frame = MagnifierGeometry.previewFrame(imageSize: size, cropSize: CGSize(width: 40, height: 30), mainScale: 0.5, settings: settings)
+        if placement == .below { #expect(frame.minY == size.height + 8 && frame.width == size.width && frame.height == size.width * 0.75) }
         else { #expect(CGRect(origin: .zero, size: size).contains(frame)) }
         let normal = MagnifierGeometry.drawingRect(cropSize: CGSize(width: 40, height: 30), mainScale: 0.5, factor: 2, frame: frame)
         let enlarged = MagnifierGeometry.drawingRect(cropSize: CGSize(width: 40, height: 30), mainScale: 0.5, factor: 8, frame: frame)
@@ -57,7 +57,7 @@ private func quadrantImage() -> CGImage {
     }
     let settings = PresentationSettings()
     let base = PresentationGeometry(settings: settings, paneCount: 4, presetColumns: 2, viewportWidth: 808, imageAspect: 1.25)
-    let below = PresentationGeometry(settings: settings, paneCount: 4, presetColumns: 2, viewportWidth: 808, imageAspect: 1.25, magnifierBelow: true)
+    let below = PresentationGeometry(settings: settings, paneCount: 4, presetColumns: 2, viewportWidth: 808, imageAspect: 1.25, magnifierHeight: 128)
     #expect(base.imageSize == below.imageSize && below.magnifierHeight > 0)
     #expect(below.cellSize.height == base.cellSize.height + below.magnifierHeight)
     #expect(MagnifierSettings(factor: .nan).sanitized().factor == 4)
@@ -126,14 +126,14 @@ private func quadrantImage() -> CGImage {
 @Test @MainActor func svgAndPNGIncludeMagnifierAtMatchingPosition() throws {
     for placement in [MagnifierSettings.Placement.below, .bottomRight] {
         let settings = PresentationSettings()
-        let geometry = PresentationGeometry(settings: settings, paneCount: 1, presetColumns: 1, viewportWidth: 200, imageAspect: 1.25, magnifierBelow: placement == .below)
+        let geometry = PresentationGeometry(settings: settings, paneCount: 1, presetColumns: 1, viewportWidth: 200, imageAspect: 1.25, magnifierHeight: placement == .below ? 168 : 0)
         let spec = MagnifierRegion(rect: CGRect(x: 0, y: 0, width: 0.3, height: 0.3), settings: MagnifierSettings(isEnabled: true, placement: placement, factor: 4))
         let image = quadrantImage()
         let pane = SVGComparisonExporter.Pane(id: UUID(), index: 0, title: "Lens", image: image, viewport: ViewportState(), magnifier: spec)
         let svg = try #require(SVGComparisonExporter.export(panes: [pane], geometry: geometry, settings: settings))
         let xml = try XMLDocument(xmlString: svg)
         let frameNode = try #require(try xml.nodes(forXPath: "//*[@data-role='magnifier-frame']").first as? XMLElement)
-        let frame = MagnifierGeometry.previewFrame(imageSize: geometry.imageSize, belowHeight: geometry.magnifierHeight, settings: spec.settings)
+        let frame = MagnifierGeometry.previewFrame(imageSize: geometry.imageSize, cropSize: CGSize(width: 30, height: 24), mainScale: 2, settings: spec.settings)
         let x = try #require(Double(frameNode.attribute(forName: "x")!.stringValue!))
         let y = try #require(Double(frameNode.attribute(forName: "y")!.stringValue!))
         #expect(abs(x - frame.minX - 1) < 0.000001 && abs(y - frame.minY - 1) < 0.000001)
@@ -168,4 +168,89 @@ private func quadrantImage() -> CGImage {
             #expect((actual.blueComponent > 0.5) == (expected.blueComponent > 0.5))
         }
     }
+}
+
+@Test func overlayMagnifierShrinksForNewSmallRegionWithoutLetterboxing() {
+    let size = CGSize(width: 400, height: 300)
+    let settings = MagnifierSettings(isEnabled: true, factor: 4)
+    let large = MagnifierGeometry.previewFrame(imageSize: size, cropSize: CGSize(width: 100, height: 80), mainScale: 0.5, settings: settings)
+    let small = MagnifierGeometry.previewFrame(imageSize: size, cropSize: CGSize(width: 4, height: 3), mainScale: 0.5, settings: settings)
+    #expect(small.size == CGSize(width: 8, height: 6))
+    #expect(small.width < large.width && small.height < large.height)
+    let draw = MagnifierGeometry.drawingRect(cropSize: CGSize(width: 4, height: 3), mainScale: 0.5, factor: 4, frame: small)
+    #expect(draw == small)
+    #expect(small.maxX == large.maxX && small.maxY == large.maxY)
+}
+
+@Test func belowMagnifierFitsVisibleMainImageWidthAndIgnoresConfiguredFactor() {
+    let main = CGSize(width: 400, height: 300)
+    let visible = CGRect(x: 50, y: 0, width: 300, height: 300)
+    let crop = CGSize(width: 60, height: 20)
+    let settings = MagnifierSettings(isEnabled: true, placement: .below, factor: 2)
+    let frame = MagnifierGeometry.previewFrame(imageSize: main, cropSize: crop, mainScale: 0.5, settings: settings, visibleImageRect: visible)
+    #expect(frame == CGRect(x: 50, y: 308, width: 300, height: 100))
+    for factor in [1.25, 4, 16] {
+        let draw = MagnifierGeometry.drawingRect(cropSize: crop, mainScale: 0.5, factor: factor, frame: frame, placement: .below)
+        #expect(draw == frame)
+        #expect(draw.width / draw.height == crop.width / crop.height)
+    }
+    #expect(MagnifierGeometry.effectiveFactor(cropSize: crop, mainScale: 0.5, frame: frame, settings: settings) == 10)
+}
+
+@Test @MainActor func magnifierStyleControlsPersistAndApplyToSVG() throws {
+    var settings = MagnifierSettings(isEnabled: true, factor: 4)
+    settings.sourceColor = CaptionColor(red: 0, green: 1, blue: 0)
+    settings.borderColor = CaptionColor(red: 0, green: 0, blue: 1)
+    let encoded = try JSONEncoder().encode(settings)
+    #expect(try JSONDecoder().decode(MagnifierSettings.self, from: encoded) == settings)
+    let previous = Data("{\"isEnabled\":true,\"placement\":\"topLeft\",\"factor\":8}".utf8)
+    let decoded = try JSONDecoder().decode(MagnifierSettings.self, from: previous)
+    #expect(decoded.placement == .topLeft && decoded.factor == 8 && decoded.showsBorder && decoded.showsFactor)
+    let presentation = PresentationSettings()
+    let geometry = PresentationGeometry(settings: presentation, paneCount: 1, presetColumns: 1, viewportWidth: 200, imageAspect: 1.25)
+    func svg(_ options: MagnifierSettings) throws -> XMLDocument {
+        let spec = MagnifierRegion(rect: CGRect(x: 0, y: 0, width: 0.2, height: 0.2), settings: options)
+        let pane = SVGComparisonExporter.Pane(id: UUID(), index: 0, title: "Styled", image: quadrantImage(), viewport: ViewportState(), magnifier: spec)
+        return try XMLDocument(xmlString: try #require(SVGComparisonExporter.export(panes: [pane], geometry: geometry, settings: presentation)))
+    }
+    let decorated = try svg(settings)
+    #expect(try decorated.nodes(forXPath: "//*[@data-magnifier]/*[local-name()='rect' and @stroke='#00FF00']").count == 1)
+    #expect(try decorated.nodes(forXPath: "//*[@data-role='magnifier-frame' and @stroke='#0000FF']").count == 1)
+    #expect(try decorated.nodes(forXPath: "//*[@data-role='magnifier-factor']").count == 1)
+    settings.showsBorder = false
+    settings.showsFactor = false
+    let plain = try svg(settings)
+    #expect(try plain.nodes(forXPath: "//*[@data-role='magnifier-frame']").isEmpty)
+    #expect(try plain.nodes(forXPath: "//*[@data-role='magnifier-factor']").isEmpty)
+    #expect(try plain.nodes(forXPath: "//*[@data-role='magnified-image']").count == 1)
+}
+
+@Test @MainActor func belowLayoutHeightTracksNewRegionAspectWithoutResizingMainImage() {
+    let oldMagnifier = UserDefaults.standard.data(forKey: "magnifier.settings")
+    let oldPresentation = UserDefaults.standard.data(forKey: "presentation.settings")
+    defer {
+        if let oldMagnifier { UserDefaults.standard.set(oldMagnifier, forKey: "magnifier.settings") }
+        else { UserDefaults.standard.removeObject(forKey: "magnifier.settings") }
+        if let oldPresentation { UserDefaults.standard.set(oldPresentation, forKey: "presentation.settings") }
+        else { UserDefaults.standard.removeObject(forKey: "presentation.settings") }
+    }
+    let store = WorkspaceStore()
+    store.presentation = PresentationSettings()
+    store.magnifier = MagnifierSettings(isEnabled: true, placement: .below, factor: 2)
+    let pane = store.panes[0]
+    pane.loadedImage = LoadedImage(url: URL(fileURLWithPath: "/tmp/region-aspect.png"), cgImage: quadrantImage(),
+        metadata: ImageMetadata(fileName: "region-aspect.png", fileType: "png", pixelWidth: 100, pixelHeight: 80,
+            fileSizeBytes: 0, colorModel: "RGB", profileName: nil, usesRawPipeline: false, exifFields: []), isPreview: false)
+    let original = store.presentationGeometry(viewportWidth: 808)
+    #expect(original.magnifierHeight == 0)
+    store.setMagnifierRegion(CGRect(x: 0, y: 0, width: 0.5, height: 0.25), from: pane.id)
+    let wide = store.presentationGeometry(viewportWidth: 808)
+    #expect(abs(wide.magnifierHeight - (wide.imageSize.width * 20 / 50 + 8)) < 0.000001)
+    store.magnifier.factor = 16
+    #expect(store.presentationGeometry(viewportWidth: 808) == wide)
+    store.setMagnifierRegion(CGRect(x: 0, y: 0, width: 0.25, height: 0.5), from: pane.id)
+    let tall = store.presentationGeometry(viewportWidth: 808)
+    #expect(tall.imageSize == original.imageSize)
+    #expect(abs(tall.magnifierHeight - (tall.imageSize.width * 40 / 25 + 8)) < 0.000001)
+    #expect(tall.magnifierHeight > wide.magnifierHeight)
 }

@@ -366,4 +366,14 @@
 
 "magnifier.bottomRight" = "Bottom right";
 
-"magnifier.hint" = "Activate the magnifier, then drag on an image. Linked panes use the same region. Large regions are clipped within the preview; increase magnification to inspect finer details.";
+"magnifier.hint" = "Overlay frames resize with each selected region and factor. Below-image previews fit the main image width automatically. Linked panes share the selected region.";
+
+"magnifier.auto" = "Fit image width automatically";
+
+"magnifier.sourceColor" = "Selection box color";
+
+"magnifier.borderColor" = "Magnified image border color";
+
+"magnifier.showBorder" = "Show magnified image border";
+
+"magnifier.showFactor" = "Show magnification";

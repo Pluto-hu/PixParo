@@ -41,7 +41,7 @@ enum ComparisonExportRenderer {
                     drawPaneImage(rotated, in: CGRect(x: x + rect.minX, y: top - rect.maxY, width: rect.width, height: rect.height))
                     if let spec = pane.magnifier {
                         let source = viewport.sourceRectInView(spec.rect)
-                        MagnifierRenderer.color.setStroke()
+                        MagnifierRenderer.color(spec.settings.sourceColor).setStroke()
                         let path = NSBezierPath(rect: CGRect(x: x + source.minX, y: top - source.maxY, width: source.width, height: source.height))
                         path.lineWidth = 1.5
                         path.stroke()
@@ -50,8 +50,9 @@ enum ComparisonExportRenderer {
                 NSGraphicsContext.restoreGraphicsState()
                 if let image = pane.image, let spec = pane.magnifier,
                    let crop = MagnifierRenderer.crop(image, region: spec.rect, rotation: pane.viewport.rotationQuarterTurns) {
-                    let frame = MagnifierGeometry.previewFrame(imageSize: geometry.imageSize, belowHeight: geometry.magnifierHeight, settings: spec.settings)
                     let viewport = ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: geometry.imageSize, viewport: pane.viewport, sizing: settings.sizing)
+                    let visible = viewport.imageRect.intersection(CGRect(origin: .zero, size: geometry.imageSize))
+                    let frame = MagnifierGeometry.previewFrame(imageSize: geometry.imageSize, cropSize: CGSize(width: crop.width, height: crop.height), mainScale: viewport.scale, settings: spec.settings, visibleImageRect: visible)
                     MagnifierRenderer.drawPreview(crop, frame: CGRect(x: x + frame.minX, y: top - frame.maxY, width: frame.width, height: frame.height), mainScale: viewport.scale, settings: spec.settings)
                 }
                 if geometry.captionHeight > 0 {

@@ -346,4 +346,14 @@
 
 "magnifier.bottomRight" = "Abajo a la derecha";
 
-"magnifier.hint" = "Activa la lupa y arrastra sobre la imagen. Las imágenes vinculadas usan la misma zona. Las zonas grandes se recortan al centro de la vista previa.";
+"magnifier.hint" = "El cuadro superpuesto se ajusta a la selección. Debajo, conserva la proporción y se adapta al ancho principal. Las imágenes vinculadas comparten la zona.";
+
+"magnifier.auto" = "Ajustar automáticamente al ancho";
+
+"magnifier.sourceColor" = "Color del cuadro de selección";
+
+"magnifier.borderColor" = "Color del borde ampliado";
+
+"magnifier.showBorder" = "Mostrar borde ampliado";
+
+"magnifier.showFactor" = "Mostrar aumento";

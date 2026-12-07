@@ -346,4 +346,14 @@
 
 "magnifier.bottomRight" = "In basso a destra";
 
-"magnifier.hint" = "Attiva la lente e trascina sull’immagine. Le immagini collegate usano la stessa area. Le aree grandi sono centrate e ritagliate nell’anteprima.";
+"magnifier.hint" = "Il riquadro sovrapposto segue la selezione. Sotto mantiene le proporzioni adattandosi alla larghezza. Le immagini collegate condividono l’area.";
+
+"magnifier.auto" = "Adatta automaticamente alla larghezza";
+
+"magnifier.sourceColor" = "Colore del riquadro di selezione";
+
+"magnifier.borderColor" = "Colore del bordo ingrandito";
+
+"magnifier.showBorder" = "Mostra bordo ingrandito";
+
+"magnifier.showFactor" = "Mostra ingrandimento";

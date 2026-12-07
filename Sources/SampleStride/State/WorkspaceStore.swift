@@ -1961,7 +1961,17 @@ extension WorkspaceStore {
         let image = pane?.loadedImage?.cgImage
         var aspect: CGFloat = image.map { CGFloat($0.width) / CGFloat(max($0.height, 1)) } ?? 4.0 / 3.0
         if let pane, !pane.viewport.rotationQuarterTurns.isMultiple(of: 2) { aspect = 1 / aspect }
-        return PresentationGeometry(settings: presentation, paneCount: visiblePanes.count, presetColumns: layout.columnCount, viewportWidth: viewportWidth, imageAspect: aspect, magnifierBelow: magnifier.isEnabled && magnifier.placement == .below && visiblePanes.contains(where: { magnifierRegion(for: $0) != nil }))
+        let base = PresentationGeometry(settings: presentation, paneCount: visiblePanes.count, presetColumns: layout.columnCount, viewportWidth: viewportWidth, imageAspect: aspect)
+        guard magnifier.isEnabled, magnifier.placement == .below else { return base }
+        let range = base.range(page: layoutPage, paneCount: visiblePanes.count)
+        let height = visiblePanes[range].compactMap { pane -> CGFloat? in
+            guard let image = displayCGImage(for: pane), let spec = magnifierRegion(for: pane),
+                  let crop = MagnifierGeometry.rotatedCropSize(imageSize: CGSize(width: image.width, height: image.height), region: spec.rect, rotation: pane.viewport.rotationQuarterTurns) else { return nil }
+            let view = ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: base.imageSize, viewport: pane.viewport, sizing: presentation.sizing)
+            let visible = view.imageRect.intersection(CGRect(origin: .zero, size: base.imageSize))
+            return MagnifierGeometry.previewFrame(imageSize: base.imageSize, cropSize: crop, mainScale: view.scale, settings: spec.settings, visibleImageRect: visible).height + 8
+        }.max() ?? 0
+        return PresentationGeometry(settings: presentation, paneCount: visiblePanes.count, presetColumns: layout.columnCount, viewportWidth: viewportWidth, imageAspect: aspect, magnifierHeight: height)
     }
 
     func chooseLayout(_ layout: ComparisonLayout) {

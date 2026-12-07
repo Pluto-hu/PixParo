@@ -346,4 +346,14 @@
 
 "magnifier.bottomRight" = "右下";
 
-"magnifier.hint" = "虫眼鏡を有効にして画像上をドラッグします。連動画像は同じ範囲を表示します。大きな範囲はプレビュー中央で切り抜かれます。";
+"magnifier.hint" = "重ね表示の枠は選択範囲と倍率に合わせて更新します。下側表示は縦横比を保ち元画像の幅に自動調整します。連動時は同じ範囲を表示します。";
+
+"magnifier.auto" = "元画像の幅に自動調整";
+
+"magnifier.sourceColor" = "選択枠の色";
+
+"magnifier.borderColor" = "拡大画像の枠の色";
+
+"magnifier.showBorder" = "拡大画像の枠を表示";
+
+"magnifier.showFactor" = "拡大倍率を表示";

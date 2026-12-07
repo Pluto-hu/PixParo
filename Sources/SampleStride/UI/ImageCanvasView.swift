@@ -19,6 +19,7 @@ struct ImageCanvasView: NSViewRepresentable {
     var sizing: ImageSizing = .fit
     var onImageCursorMove: ((CGPoint) -> Void)?
     var allowsMagnifierSelection = false
+    var magnifierSettings = MagnifierSettings()
     var magnifierRegion: MagnifierRegion?
     var onMagnifierRegionChange: ((CGRect) -> Void)?
 
@@ -41,6 +42,7 @@ struct ImageCanvasView: NSViewRepresentable {
         view.onCropRectChange = onCropRectChange
         view.onImageCursorMove = onImageCursorMove
         view.allowsMagnifierSelection = allowsMagnifierSelection
+        view.magnifierSettings = magnifierSettings
         view.magnifierRegion = magnifierRegion
         view.onMagnifierRegionChange = onMagnifierRegionChange
         view.window?.invalidateCursorRects(for: view)
@@ -61,6 +63,7 @@ final class ComparisonCanvasSurface: NSView {
     var image: NSImage?
     var sourceCGImage: CGImage?
     var allowsMagnifierSelection = false
+    var magnifierSettings = MagnifierSettings()
     var magnifierRegion: MagnifierRegion?
     var onMagnifierRegionChange: ((CGRect) -> Void)?
     private var regionStart: CGPoint?
@@ -193,7 +196,7 @@ final class ComparisonCanvasSurface: NSView {
         }
         NSGraphicsContext.restoreGraphicsState()
         if allowsMagnifierSelection, let region = regionPreview ?? magnifierRegion?.rect {
-            MagnifierRenderer.color.setStroke()
+            MagnifierRenderer.color(magnifierSettings.sourceColor).setStroke()
             let path = NSBezierPath(rect: geometry.sourceRectInView(region))
             path.lineWidth = 1.5
             path.stroke()
@@ -204,7 +207,7 @@ final class ComparisonCanvasSurface: NSView {
                 cachedSource = source; cachedRegion = spec; cachedRotation = viewport.rotationQuarterTurns
             }
             if let crop = cachedCrop {
-                let frame = MagnifierGeometry.previewFrame(imageSize: bounds.size, belowHeight: 0, settings: spec.settings)
+                let frame = MagnifierGeometry.previewFrame(imageSize: bounds.size, cropSize: CGSize(width: crop.width, height: crop.height), mainScale: geometry.scale, settings: spec.settings)
                 MagnifierRenderer.drawPreview(crop, frame: frame, mainScale: geometry.scale, settings: spec.settings)
             }
         }
@@ -215,8 +218,9 @@ final class ComparisonCanvasSurface: NSView {
         let point = convert(event.locationInWindow, from: nil)
         guard containsImage(at: point) else { super.mouseDown(with: event); return }
         onSelect()
-        if let spec = magnifierRegion, spec.settings.placement != .below,
-           MagnifierGeometry.previewFrame(imageSize: bounds.size, belowHeight: 0, settings: spec.settings).contains(point) {
+        if let spec = magnifierRegion, spec.settings.placement != .below, let source = sourceCGImage,
+           let cropSize = MagnifierGeometry.rotatedCropSize(imageSize: CGSize(width: source.width, height: source.height), region: spec.rect, rotation: viewport.rotationQuarterTurns),
+           MagnifierGeometry.previewFrame(imageSize: bounds.size, cropSize: cropSize, mainScale: geometry.scale, settings: spec.settings).contains(point) {
             return // The inset is a preview, not an untransformed source region.
         }
         if allowsMagnifierSelection {

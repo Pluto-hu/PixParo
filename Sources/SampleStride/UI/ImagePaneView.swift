@@ -37,6 +37,7 @@ struct ImagePaneView: View {
                             }
                         },
                         allowsMagnifierSelection: store.magnifier.isEnabled,
+                        magnifierSettings: store.magnifier.sanitized(),
                         magnifierRegion: store.magnifierRegion(for: pane),
                         onMagnifierRegionChange: { store.setMagnifierRegion($0, from: pane.id) }
                     )
@@ -54,8 +55,8 @@ struct ImagePaneView: View {
                         MagnifiedRegionView(image: image, viewport: pane.viewport, spec: spec, mainHeight: imageHeight, sizing: store.presentation.sizing)
                     } else { Color.clear }
                 }
-                .frame(height: magnifierHeight - min(8, magnifierHeight / 4))
-                .padding(.top, min(8, magnifierHeight / 4))
+                .frame(height: magnifierHeight - 8)
+                .padding(.top, 8)
                 .allowsHitTesting(false)
             }
 
