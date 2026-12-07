@@ -22,6 +22,7 @@ struct InspectorView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(14)
         .background(Color(nsColor: .underPageBackgroundColor))
     }

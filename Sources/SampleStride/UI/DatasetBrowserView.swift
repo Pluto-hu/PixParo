@@ -93,7 +93,7 @@ struct DatasetSidebar: View {
             }
         }
         .background(Color(nsColor: .controlBackgroundColor))
-        .frame(minWidth: 230, idealWidth: 250, maxWidth: 300)
+        .frame(minWidth: 230, idealWidth: 250, maxWidth: 300, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var sourceSection: some View {

@@ -13,17 +13,12 @@ struct ContentView: View {
             )
             .fixedSize(horizontal: false, vertical: true)
             Divider()
-            HSplitView {
-                if store.dataset.showSidebar {
-                    DatasetSidebar(browser: store.dataset)
-                }
+            WorkspaceColumns(showSidebar: store.dataset.showSidebar, showInspector: store.showInspector) {
+                DatasetSidebar(browser: store.dataset)
+            } canvas: {
                 ComparisonGridView(store: store)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                if store.showInspector {
-                    InspectorView(store: store)
-                        .frame(minWidth: 260, idealWidth: 300, maxWidth: 340)
-                }
+            } inspector: {
+                InspectorView(store: store)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .layoutPriority(1)
