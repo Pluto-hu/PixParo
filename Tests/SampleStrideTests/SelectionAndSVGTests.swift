@@ -118,15 +118,20 @@ private func exportImage(width: Int = 40, height: Int = 20) -> CGImage {
     #expect(Double(clips[1].attribute(forName: "y")!.stringValue!) == Double(geometry.cellRect(at: 5).minY - bounds.minY))
 }
 
-@Test @MainActor func svgRotationUsesRotatedBitmapAndThemeColorsAdapt() throws {
+@Test @MainActor func svgRotationUsesRotatedBitmapAndExportIgnoresTheme() throws {
     let settings = PresentationSettings()
     let geometry = PresentationGeometry(settings: settings, paneCount: 1, presetColumns: 1, viewportWidth: 200, imageAspect: 0.5)
     let pane = SVGComparisonExporter.Pane(id: UUID(), index: 0, title: "Rotated", image: exportImage(), viewport: ViewportState(rotationQuarterTurns: 1))
-    let light = try #require(SVGComparisonExporter.export(panes: [pane], geometry: geometry, settings: settings))
-    let dark = try #require(SVGComparisonExporter.export(panes: [pane], geometry: geometry, settings: settings, dark: true))
-    #expect(light != dark)
+    var light: String?, dark: String?
+    NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance {
+        light = SVGComparisonExporter.export(panes: [pane], geometry: geometry, settings: settings)
+    }
+    NSAppearance(named: .darkAqua)!.performAsCurrentDrawingAppearance {
+        dark = SVGComparisonExporter.export(panes: [pane], geometry: geometry, settings: settings)
+    }
+    #expect(light == dark)
     #expect(settings.captionColor(dark: true) != settings.captionColor(dark: false))
-    let xml = try XMLDocument(xmlString: dark)
+    let xml = try XMLDocument(xmlString: try #require(dark))
     let node = try #require(try xml.nodes(forXPath: "//*[local-name()='image']").first as? XMLElement)
     let payload = try #require(node.attribute(forName: "href")?.stringValue?.components(separatedBy: ",").last)
     let decoded = try #require(Data(base64Encoded: payload))
@@ -156,4 +161,48 @@ private func exportImage(width: Int = 40, height: Int = 20) -> CGImage {
     #expect(settings.captionColor(dark: true) == CaptionColor())
     let restored = try JSONDecoder().decode(PresentationSettings.self, from: JSONEncoder().encode(settings))
     #expect(restored.captionColor(dark: true) == CaptionColor())
+}
+
+@Test @MainActor func fullSVGTrimsUnusedGridRowsAndColumnsWithTransparentBackground() throws {
+    for columns in [5, 6] {
+        for captions in [false, true] {
+            var settings = PresentationSettings(customGrid: true, rows: 4, columns: columns)
+            settings.showCaptions = captions
+            let geometry = PresentationGeometry(settings: settings, paneCount: 5, presetColumns: columns, viewportWidth: 1200, imageAspect: 2)
+            let panes = (0..<5).map { SVGComparisonExporter.Pane(id: UUID(), index: $0, title: "\($0)", image: exportImage(), viewport: ViewportState()) }
+            let svg = try #require(SVGComparisonExporter.export(panes: panes, geometry: geometry, settings: settings))
+            let xml = try XMLDocument(xmlString: svg)
+            let root = try #require(xml.rootElement())
+            let expected = geometry.cellRect(at: 0).union(geometry.cellRect(at: 4))
+            let width = try #require(Double(root.attribute(forName: "width")!.stringValue!))
+            let height = try #require(Double(root.attribute(forName: "height")!.stringValue!))
+            #expect(abs(width - expected.width) < 0.00001)
+            #expect(abs(height - expected.height) < 0.00001)
+            #expect(height < geometry.canvasSize.height)
+            #expect(try xml.nodes(forXPath: "//*[local-name()='image']").count == 5)
+            #expect(try xml.nodes(forXPath: "//*[local-name()='rect' and not(ancestor::*[local-name()='clipPath'])]").isEmpty)
+            if captions { #expect(svg.contains("fill=\"#000000\"")) }
+        }
+    }
+}
+
+@Test @MainActor func svgRotatedPNGPreservesTransparentPixels() throws {
+    let context = try #require(CGContext(data: nil, width: 40, height: 20, bitsPerComponent: 8, bytesPerRow: 160,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.clear(CGRect(x: 0, y: 0, width: 40, height: 20))
+    context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+    context.fill(CGRect(x: 10, y: 5, width: 20, height: 10))
+    let image = try #require(context.makeImage())
+    let settings = PresentationSettings()
+    let geometry = PresentationGeometry(settings: settings, paneCount: 1, presetColumns: 1, viewportWidth: 200, imageAspect: 0.5)
+    let pane = SVGComparisonExporter.Pane(id: UUID(), index: 0, title: "Alpha", image: image, viewport: ViewportState(rotationQuarterTurns: 1))
+    let svg = try #require(SVGComparisonExporter.export(panes: [pane], geometry: geometry, settings: settings))
+    let xml = try XMLDocument(xmlString: svg)
+    let node = try #require(try xml.nodes(forXPath: "//*[local-name()='image']").first as? XMLElement)
+    let payload = try #require(node.attribute(forName: "href")?.stringValue?.components(separatedBy: ",").last)
+    let data = try #require(Data(base64Encoded: payload))
+    let bitmap = try #require(NSBitmapImageRep(data: data))
+    #expect(bitmap.pixelsWide == 20 && bitmap.pixelsHigh == 40)
+    #expect(bitmap.colorAt(x: 0, y: 0)?.alphaComponent == 0)
+    #expect(bitmap.colorAt(x: 10, y: 20)?.alphaComponent == 1)
 }

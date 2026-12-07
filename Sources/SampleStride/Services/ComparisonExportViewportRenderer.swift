@@ -25,7 +25,7 @@ enum ComparisonExportViewportRenderer {
         return rotatedImage.cropping(to: cropRect) ?? rotatedImage
     }
 
-    static func rasterizedImage(_ image: CGImage, rotationQuarterTurns: Int) -> CGImage? {
+    static func rasterizedImage(_ image: CGImage, rotationQuarterTurns: Int, background: NSColor? = .black) -> CGImage? {
         let normalizedTurns = ((rotationQuarterTurns % 4) + 4) % 4
         guard normalizedTurns != 0 else {
             return image
@@ -64,8 +64,13 @@ enum ComparisonExportViewportRenderer {
         NSGraphicsContext.current = graphicsContext
         graphicsContext.imageInterpolation = .high
 
-        NSColor.black.setFill()
-        NSBezierPath.fill(NSRect(origin: .zero, size: canvasSize))
+        let canvas = NSRect(origin: .zero, size: canvasSize)
+        if let background {
+            background.setFill()
+            NSBezierPath.fill(canvas)
+        } else {
+            graphicsContext.cgContext.clear(canvas)
+        }
 
         let transform = NSAffineTransform()
         transform.translateX(by: canvasSize.width / 2, yBy: canvasSize.height / 2)

@@ -12,31 +12,23 @@ import Foundation
     }
 
     static func export(panes: [Pane], geometry: PresentationGeometry, settings: PresentationSettings,
-                       selectedIDs: Set<UUID>? = nil, dark: Bool = false) -> String? {
+                       selectedIDs: Set<UUID>? = nil) -> String? {
         let included = panes.filter { selectedIDs?.contains($0.id) ?? true }
         guard included.contains(where: { $0.image != nil }) else { return nil }
-        let bounds = selectedIDs == nil ? CGRect(origin: .zero, size: geometry.canvasSize) :
-            included.reduce(CGRect.null) { $0.union(geometry.cellRect(at: $1.index)) }
+        // Grid capacity can include unused rows/columns. Export only occupied
+        // cell bounds while retaining every relative slot position and inner gap.
+        let bounds = included.reduce(CGRect.null) { $0.union(geometry.cellRect(at: $1.index)) }
         guard !bounds.isNull, bounds.width > 0, bounds.height > 0 else { return nil }
-        var background = "#FFFFFF", captionBackground = "#FFFFFF"
-        if let appearance = NSAppearance(named: dark ? .darkAqua : .aqua) {
-            appearance.performAsCurrentDrawingAppearance {
-                background = hex(NSColor.windowBackgroundColor)
-                captionBackground = hex(NSColor.textBackgroundColor)
-            }
-        }
-        let textColor = settings.captionColor(dark: dark).hex
+        let textColor = settings.textColor.hex
         var svg = ["<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
-                   "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"\(n(bounds.width))\" height=\"\(n(bounds.height))\" viewBox=\"0 0 \(n(bounds.width)) \(n(bounds.height))\">",
-                   "<rect width=\"100%\" height=\"100%\" fill=\"\(background)\"/>"]
+                   "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"\(n(bounds.width))\" height=\"\(n(bounds.height))\" viewBox=\"0 0 \(n(bounds.width)) \(n(bounds.height))\">"]
         for pane in included {
             let cell = geometry.cellRect(at: pane.index).offsetBy(dx: -bounds.minX, dy: -bounds.minY)
             let imageBox = CGRect(origin: cell.origin, size: geometry.imageSize)
             let clipID = "image-\(pane.index)"
             svg.append("<g data-slot=\"\(pane.index)\"><defs><clipPath id=\"\(clipID)\"><rect \(rect(imageBox))/></clipPath></defs>")
-            svg.append("<rect \(rect(imageBox)) fill=\"#000000\"/>")
             if let image = pane.image {
-                let rotated = ComparisonExportViewportRenderer.rasterizedImage(image, rotationQuarterTurns: pane.viewport.rotationQuarterTurns) ?? image
+                let rotated = ComparisonExportViewportRenderer.rasterizedImage(image, rotationQuarterTurns: pane.viewport.rotationQuarterTurns, background: nil) ?? image
                 guard let png = NSBitmapImageRep(cgImage: rotated).representation(using: .png, properties: [:]) else { return nil }
                 let viewport = ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: geometry.imageSize, viewport: pane.viewport, sizing: settings.sizing)
                 let destination = viewport.imageRect.offsetBy(dx: imageBox.minX, dy: imageBox.minY)
@@ -48,18 +40,12 @@ import Foundation
                 let family = settings.fontFamily == "System" ? "system-ui, -apple-system, sans-serif" : (font.familyName ?? font.fontName)
                 let baseline = caption.midY + (font.ascender + font.descender) / 2
                 let title = truncatedTitle(pane.title, font: font, width: max(0, cell.width - 8))
-                svg.append("<rect \(rect(caption)) fill=\"\(captionBackground)\"/>")
                 svg.append("<text x=\"\(n(caption.midX))\" y=\"\(n(baseline))\" text-anchor=\"middle\" font-family=\"\(escape(family))\" font-size=\"\(n(settings.fontSize))\" fill=\"\(textColor)\">\(escape(title))</text>")
             }
             svg.append("</g>")
         }
         svg.append("</svg>")
         return svg.joined(separator: "\n")
-    }
-
-    private static func hex(_ color: NSColor) -> String {
-        guard let rgb = color.usingColorSpace(.sRGB) else { return "#FFFFFF" }
-        return CaptionColor(red: rgb.redComponent, green: rgb.greenComponent, blue: rgb.blueComponent).hex
     }
 
     private static func n(_ value: CGFloat) -> String { String(format: "%.6f", locale: Locale(identifier: "en_US_POSIX"), Double(value)) }

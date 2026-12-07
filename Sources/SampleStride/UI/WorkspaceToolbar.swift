@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct WorkspaceToolbar: View {
-    @Environment(\.colorScheme) private var colorScheme
     var store: WorkspaceStore
     @Bindable var settingsController: AppSettingsController
     let onOpenAdvancedSettings: () -> Void
@@ -56,8 +55,8 @@ struct WorkspaceToolbar: View {
             Menu {
                 Button(L10n.string("toolbar.export_comparison"), action: store.exportComparisonToFile)
                 Divider()
-                Button(L10n.string("export.svg.all")) { store.exportSVGToFile(dark: colorScheme == .dark) }
-                Button(L10n.string("export.svg.selected")) { store.exportSVGToFile(selectedOnly: true, dark: colorScheme == .dark) }
+                Button(L10n.string("export.svg.all")) { store.exportSVGToFile() }
+                Button(L10n.string("export.svg.selected")) { store.exportSVGToFile(selectedOnly: true) }
                     .disabled(store.selectedPaneIDs.isEmpty)
             } label: { toolbarLabel("square.and.arrow.up") }
             .menuStyle(.borderlessButton).fixedSize()

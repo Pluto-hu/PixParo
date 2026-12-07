@@ -854,7 +854,7 @@ final class WorkspaceStore {
         commitAdjustments(next)
     }
 
-    func exportSVGToFile(selectedOnly: Bool = false, dark: Bool) {
+    func exportSVGToFile(selectedOnly: Bool = false) {
         guard !isDatasetLoading else { return }
         let grid = presentationGeometry(viewportWidth: comparisonCanvasSize.width)
         let displayed = visiblePanes[grid.range(page: layoutPage, paneCount: visiblePanes.count)]
@@ -863,7 +863,7 @@ final class WorkspaceStore {
                 image: displayCGImage(for: pane) ?? pane.loadedImage?.cgImage, viewport: pane.viewport)
         }
         guard let svg = SVGComparisonExporter.export(panes: values, geometry: grid, settings: presentation,
-                selectedIDs: selectedOnly ? selectedPaneIDs : nil, dark: dark) else {
+                selectedIDs: selectedOnly ? selectedPaneIDs : nil) else {
             statusMessage = L10n.string("status.export_no_images")
             return
         }

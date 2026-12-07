@@ -73,7 +73,7 @@ Image-wheel and pinch zoom stop at whole-image fit (100% of the pane). **Image 1
 
 The half-filled circle menu switches between light, dark and system appearance and remembers the choice. Default caption colors adapt; custom text colors stay as chosen.
 
-The export menu supports the current source page or selected pictures as SVG. Images are embedded PNG data and captions are vector text. Viewports, rotation, grid positions, gaps and caption styling are retained. Selected-only exports crop outside margins while preserving holes and relative cell positions; selection decorations are omitted. Photos remain raster images inside the standalone SVG.
+The export menu supports the current source page or selected pictures as SVG. Images are embedded PNG data and captions are vector text. Viewports, rotation, grid positions, gaps and caption styling are retained. All SVG exports trim unused outer grid rows and columns while preserving holes and relative cell positions. Backgrounds are always transparent, independent of the application theme; captions use the configured color (black by default), and rotated PNGs retain their alpha. Selection decorations are omitted. Photos remain raster images inside the standalone SVG.
 
 ## Validate
 
