@@ -64,8 +64,12 @@ enum MagnifierGeometry {
         }
         let margin = min(8, min(imageSize.width, imageSize.height) / 10)
         let natural = CGSize(width: cropSize.width * mainScale * settings.factor, height: cropSize.height * mainScale * settings.factor)
-        let size = CGSize(width: max(1, min(natural.width, imageSize.width * 0.46, imageSize.width - 2 * margin)),
-                          height: max(1, min(natural.height, imageSize.height * 0.46, imageSize.height - 2 * margin)))
+        // Apply one scale to both axes. Independent width/height limits changed
+        // the crop's aspect ratio and clipped away the edges of the selection.
+        let fit = min(1,
+                      max(0, min(imageSize.width * 0.46, imageSize.width - 2 * margin)) / max(natural.width, 0.0001),
+                      max(0, min(imageSize.height * 0.46, imageSize.height - 2 * margin)) / max(natural.height, 0.0001))
+        let size = CGSize(width: natural.width * fit, height: natural.height * fit)
         let right = settings.placement == .topRight || settings.placement == .bottomRight
         let bottom = settings.placement == .bottomLeft || settings.placement == .bottomRight
         return CGRect(x: right ? imageSize.width - size.width - margin : margin,
@@ -73,12 +77,16 @@ enum MagnifierGeometry {
     }
     static func drawingRect(cropSize: CGSize, mainScale: CGFloat, factor: Double, frame: CGRect, placement: MagnifierSettings.Placement = .bottomRight) -> CGRect {
         if placement == .below { return frame }
-        let scale = mainScale * CGFloat(factor)
+        let scale = min(mainScale * CGFloat(factor),
+                        frame.width / max(cropSize.width, 0.0001),
+                        frame.height / max(cropSize.height, 0.0001))
         let size = CGSize(width: cropSize.width * scale, height: cropSize.height * scale)
         return CGRect(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2, width: size.width, height: size.height)
     }
     static func effectiveFactor(cropSize: CGSize, mainScale: CGFloat, frame: CGRect, settings: MagnifierSettings) -> Double {
-        settings.placement == .below ? frame.width / max(cropSize.width * mainScale, 0.0001) : settings.factor
+        let draw = drawingRect(cropSize: cropSize, mainScale: mainScale, factor: settings.factor,
+                               frame: frame, placement: settings.placement)
+        return draw.width / max(cropSize.width * mainScale, 0.0001)
     }
     static func rotatedCropSize(imageSize: CGSize, region: CGRect, rotation: Int) -> CGSize? {
         guard let pixels = pixelRect(region: region, imageSize: imageSize) else { return nil }

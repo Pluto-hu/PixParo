@@ -53,7 +53,8 @@ private func quadrantImage() -> CGImage {
         else { #expect(CGRect(origin: .zero, size: size).contains(frame)) }
         let normal = MagnifierGeometry.drawingRect(cropSize: CGSize(width: 40, height: 30), mainScale: 0.5, factor: 2, frame: frame)
         let enlarged = MagnifierGeometry.drawingRect(cropSize: CGSize(width: 40, height: 30), mainScale: 0.5, factor: 8, frame: frame)
-        #expect(enlarged.width == normal.width * 4 && enlarged.midX == frame.midX)
+        #expect(enlarged.width >= normal.width && enlarged.midX == frame.midX)
+        #expect(enlarged.width <= frame.width && enlarged.height <= frame.height)
     }
     let settings = PresentationSettings()
     let base = PresentationGeometry(settings: settings, paneCount: 4, presetColumns: 2, viewportWidth: 808, imageAspect: 1.25)
@@ -253,4 +254,67 @@ private func quadrantImage() -> CGImage {
     #expect(tall.imageSize == original.imageSize)
     #expect(abs(tall.magnifierHeight - (tall.imageSize.width * 40 / 25 + 8)) < 0.000001)
     #expect(tall.magnifierHeight > wide.magnifierHeight)
+}
+
+
+@Test func boundedOverlayKeepsEntireSelectionAndReportsActualFactor() {
+    for crop in [CGSize(width: 180, height: 90), CGSize(width: 90, height: 180)] {
+        for placement in [MagnifierSettings.Placement.topLeft, .topRight, .bottomLeft, .bottomRight] {
+            let settings = MagnifierSettings(isEnabled: true, placement: placement, factor: 4)
+            let frame = MagnifierGeometry.previewFrame(imageSize: CGSize(width: 750, height: 1000), cropSize: crop, mainScale: 1, settings: settings)
+            let draw = MagnifierGeometry.drawingRect(cropSize: crop, mainScale: 1, factor: 4, frame: frame)
+            #expect(abs(frame.width / frame.height - crop.width / crop.height) < 0.000001)
+            #expect(abs(draw.minX - frame.minX) < 0.000001)
+            #expect(abs(draw.minY - frame.minY) < 0.000001)
+            #expect(abs(draw.width - frame.width) < 0.000001)
+            #expect(abs(draw.height - frame.height) < 0.000001)
+            let actual = MagnifierGeometry.effectiveFactor(cropSize: crop, mainScale: 1, frame: frame, settings: settings)
+            #expect(actual < settings.factor)
+            #expect(abs(actual - frame.width / crop.width) < 0.000001)
+        }
+    }
+}
+
+@Test @MainActor func boundedMagnifierRetainsSelectionEdgePixelsInPNGAndSVG() throws {
+    // Distinct outer bands detect center clipping: the selected edges must stay
+    // red and blue even when a requested 4x preview exceeds the pane bounds.
+    var bytes = [UInt8](repeating: 0, count: 100 * 80 * 4)
+    for y in 0..<80 {
+        for x in 0..<100 {
+            let i = (y * 100 + x) * 4
+            bytes[i + (x < 25 ? 0 : x >= 75 ? 2 : 1)] = 255
+            bytes[i + 3] = 255
+        }
+    }
+    let image = try #require(CGImage(width: 100, height: 80, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 400,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+        provider: CGDataProvider(data: Data(bytes) as CFData)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+    let settings = PresentationSettings()
+    for rotation in 0..<4 {
+        let geometry = PresentationGeometry(settings: settings, paneCount: 1, presetColumns: 1, viewportWidth: 200, imageAspect: 1.25)
+        let viewport = ViewportState(rotationQuarterTurns: rotation)
+        let spec = MagnifierRegion(rect: CGRect(x: 0.1, y: 0.25, width: 0.8, height: 0.5), settings:
+            MagnifierSettings(isEnabled: true, placement: .topLeft, factor: 4, showsBorder: false, showsFactor: false))
+        let crop = try #require(MagnifierRenderer.crop(image, region: spec.rect, rotation: rotation))
+        let cropSize = CGSize(width: crop.width, height: crop.height)
+        let main = ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: geometry.imageSize, viewport: viewport, sizing: settings.sizing)
+        let frame = MagnifierGeometry.previewFrame(imageSize: geometry.imageSize, cropSize: cropSize, mainScale: main.scale, settings: spec.settings)
+        let png = try #require(ComparisonExportRenderer.renderPresentation(panes: [.init(title: "Edge test", image: image, viewport: viewport, magnifier: spec)], geometry: geometry, settings: settings))
+        let bitmap = NSBitmapImageRep(cgImage: png)
+        let expected = NSBitmapImageRep(cgImage: crop)
+        for point in [CGPoint(x: 0.1, y: 0.1), CGPoint(x: 0.9, y: 0.9)] {
+            let actualColor = try #require(bitmap.colorAt(x: Int(frame.minX + frame.width * point.x), y: Int(frame.minY + frame.height * point.y))?.usingColorSpace(.sRGB))
+            let expectedColor = try #require(expected.colorAt(x: Int(cropSize.width * point.x), y: Int(cropSize.height * point.y))?.usingColorSpace(.sRGB))
+            #expect((actualColor.redComponent > 0.5) == (expectedColor.redComponent > 0.5))
+            #expect((actualColor.greenComponent > 0.5) == (expectedColor.greenComponent > 0.5))
+            #expect((actualColor.blueComponent > 0.5) == (expectedColor.blueComponent > 0.5))
+        }
+        let svg = try #require(SVGComparisonExporter.export(panes: [.init(id: UUID(), index: 0, title: "Edge test", image: image, viewport: viewport, magnifier: spec)], geometry: geometry, settings: settings))
+        let xml = try XMLDocument(xmlString: svg)
+        let node = try #require(try xml.nodes(forXPath: "//*[@data-role='magnified-image']").first as? XMLElement)
+        for (key, value) in [("x", frame.minX), ("y", frame.minY), ("width", frame.width), ("height", frame.height)] {
+            let exported = try #require(Double(node.attribute(forName: key)!.stringValue!))
+            #expect(abs(exported - value) < 0.0001)
+        }
+    }
 }
