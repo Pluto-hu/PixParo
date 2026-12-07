@@ -319,3 +319,9 @@
 "tone_curve.channel.label" = "Kanal";
 
 "dataset.still_displaying" = "Noch angezeigt: %@";
+
+"viewport.reset" = "Bild 100 %";
+
+"export.svg.all" = "Aktuelles Layout als SVG exportieren…";
+
+"export.svg.selected" = "Ausgewählte Bilder als SVG exportieren…";

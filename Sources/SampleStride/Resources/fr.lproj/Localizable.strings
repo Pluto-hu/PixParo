@@ -319,3 +319,9 @@
 "tone_curve.reset_rgb" = "Réinitialiser RVB";
 
 "dataset.still_displaying" = "Toujours affiché : %@";
+
+"viewport.reset" = "Image à 100 %";
+
+"export.svg.all" = "Exporter la disposition en SVG…";
+
+"export.svg.selected" = "Exporter les images sélectionnées en SVG…";

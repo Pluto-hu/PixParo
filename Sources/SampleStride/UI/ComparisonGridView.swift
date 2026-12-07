@@ -21,7 +21,9 @@ struct ComparisonGridView: View {
                 ComparisonScrollContainer(
                     documentSize: CGSize(width: max(geometry.canvasSize.width, proxy.size.width),
                                          height: max(geometry.canvasSize.height, proxy.size.height - (geometry.pageCount > 1 ? 32 : 0))),
-                    onLayoutZoom: store.scalePresentation
+                    onLayoutZoom: store.scalePresentation,
+                    onCanvasClick: { store.handleCanvasClick(at: $0, toggling: $1) },
+                    onMarqueeSelection: store.selectPanes
                 ) {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(geometry.cellSize.width), spacing: geometry.horizontalGap, alignment: .top), count: geometry.columns), alignment: .leading, spacing: geometry.verticalGap) {
                         ForEach(Array(store.visiblePanes[geometry.range(page: page, paneCount: store.visiblePanes.count)])) { pane in

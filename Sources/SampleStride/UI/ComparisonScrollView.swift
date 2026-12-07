@@ -6,6 +6,8 @@ import SwiftUI
 struct ComparisonScrollContainer<Content: View>: NSViewRepresentable {
     let documentSize: CGSize
     let onLayoutZoom: (CGFloat) -> Void
+    var onCanvasClick: (CGPoint, Bool) -> Void = { _, _ in }
+    var onMarqueeSelection: (CGRect) -> Void = { _ in }
     @ViewBuilder var content: () -> Content
 
     func makeNSView(context: Context) -> ComparisonScrollView {
@@ -14,6 +16,7 @@ struct ComparisonScrollContainer<Content: View>: NSViewRepresentable {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.scrollerStyle = .overlay
+        scroll.borderType = .noBorder
         scroll.drawsBackground = true
         scroll.backgroundColor = .windowBackgroundColor
         let host = ComparisonDocumentView(rootView: AnyView(EmptyView()))
@@ -25,6 +28,8 @@ struct ComparisonScrollContainer<Content: View>: NSViewRepresentable {
     func updateNSView(_ scroll: ComparisonScrollView, context: Context) {
         guard let host = scroll.documentView as? ComparisonDocumentView else { return }
         scroll.onLayoutZoom = onLayoutZoom
+        scroll.onCanvasClick = onCanvasClick
+        scroll.onMarqueeSelection = onMarqueeSelection
         scroll.documentSize = documentSize
         host.rootView = AnyView(content()
             .frame(width: documentSize.width, height: documentSize.height, alignment: .topLeading)
@@ -34,7 +39,10 @@ struct ComparisonScrollContainer<Content: View>: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ scroll: ComparisonScrollView, coordinator: ()) {
+        scroll.stopSelectionMonitoring()
         scroll.onLayoutZoom = { _ in }
+        scroll.onCanvasClick = { _, _ in }
+        scroll.onMarqueeSelection = { _ in }
         scroll.documentView = nil
     }
 }
@@ -44,6 +52,63 @@ typealias ComparisonDocumentView = NSHostingView<AnyView>
 final class ComparisonScrollView: NSScrollView {
     var onLayoutZoom: (CGFloat) -> Void = { _ in }
     var documentSize: CGSize = .zero
+
+    var onCanvasClick: (CGPoint, Bool) -> Void = { _, _ in }
+    var onMarqueeSelection: (CGRect) -> Void = { _ in }
+    private var selectionMonitor: Any?
+    private var selectionStart: CGPoint?
+    private var selectionMoved = false
+    private let marquee = SelectionMarqueeView()
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        stopSelectionMonitoring()
+        guard window != nil else { return }
+        selectionMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
+            let consumed = MainActor.assumeIsolated { self?.handleSelectionEvent(event) ?? false }
+            return consumed ? nil : event
+        }
+    }
+
+    func stopSelectionMonitoring() {
+        if let selectionMonitor { NSEvent.removeMonitor(selectionMonitor) }
+        selectionMonitor = nil
+        selectionStart = nil
+        marquee.removeFromSuperview()
+    }
+
+    func handleSelectionEvent(_ event: NSEvent) -> Bool {
+        guard let window, event.window === window, let documentView else { return false }
+        let point = documentView.convert(event.locationInWindow, from: nil)
+        if event.type == .leftMouseDown {
+            guard contentView.visibleRect.contains(contentView.convert(event.locationInWindow, from: nil)) else { return false }
+            if event.modifierFlags.contains(.command) {
+                selectionStart = point
+                selectionMoved = false
+                return true
+            }
+            onCanvasClick(point, false)
+        } else if let start = selectionStart {
+            let rect = CGRect(x: min(start.x, point.x), y: min(start.y, point.y), width: abs(point.x - start.x), height: abs(point.y - start.y))
+            if event.type == .leftMouseDragged {
+                if hypot(point.x - start.x, point.y - start.y) > 3 { selectionMoved = true }
+                if selectionMoved {
+                    if marquee.superview == nil { contentView.addSubview(marquee) }
+                    marquee.frame = contentView.bounds
+                    marquee.selectionRect = marquee.convert(rect, from: documentView)
+                    marquee.needsDisplay = true
+                    onMarqueeSelection(rect)
+                }
+            } else if event.type == .leftMouseUp {
+                if selectionMoved { onMarqueeSelection(rect) }
+                else { onCanvasClick(point, true) }
+                selectionStart = nil
+                marquee.removeFromSuperview()
+            }
+            return true
+        }
+        return false
+    }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -129,5 +194,19 @@ final class ComparisonScrollView: NSScrollView {
             if let canvas = imageCanvas(at: local, in: child) { return canvas }
         }
         return nil
+    }
+}
+
+private final class SelectionMarqueeView: NSView {
+    var selectionRect: CGRect = .zero
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.systemBlue.withAlphaComponent(0.12).setFill()
+        NSBezierPath(rect: selectionRect).fill()
+        NSColor.systemBlue.setStroke()
+        let path = NSBezierPath(rect: selectionRect)
+        path.lineWidth = 1
+        path.stroke()
     }
 }

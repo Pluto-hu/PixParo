@@ -20,7 +20,7 @@ struct ViewportState: Equatable, Sendable, Codable {
     func clamped() -> ViewportState {
         ViewportState(
             zoomMode: zoomMode,
-            zoomScale: min(max(zoomScale, 0.0001), 20.0),
+            zoomScale: min(max(zoomScale, 0.0001), 20_000.0),
             normalizedCenter: normalizedCenter.clampedUnit(),
             visibleRectNormalized: visibleRectNormalized.clampedUnit(),
             rotationQuarterTurns: rotationQuarterTurns

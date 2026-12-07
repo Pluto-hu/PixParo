@@ -65,7 +65,7 @@ import Testing
     #expect(abs((reported?.zoomScale ?? 0) - 0.5 * exp(0.04)) < 0.000001)
     #expect(canvas.frame == frame)
     canvas.commandScroll(at: CGPoint(x: 160, y: 120), deltaY: -1, precise: false)
-    #expect(abs(canvas.viewport.zoomScale - 0.5) < 0.000001)
+    #expect(canvas.viewport.zoomMode == .fit)
 }
 
 @Test @MainActor func layoutZoomScalesFramesAndManualContentsTogetherWithLimits() {

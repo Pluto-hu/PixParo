@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct WorkspaceToolbar: View {
+    @Environment(\.colorScheme) private var colorScheme
     var store: WorkspaceStore
     @Bindable var settingsController: AppSettingsController
     let onOpenAdvancedSettings: () -> Void
@@ -52,10 +53,14 @@ struct WorkspaceToolbar: View {
 
             sessionToolbarMenu
 
-            Button(action: store.exportComparisonToFile) {
-                toolbarLabel("square.and.arrow.up")
-            }
-            .buttonStyle(.plain)
+            Menu {
+                Button(L10n.string("toolbar.export_comparison"), action: store.exportComparisonToFile)
+                Divider()
+                Button(L10n.string("export.svg.all")) { store.exportSVGToFile(dark: colorScheme == .dark) }
+                Button(L10n.string("export.svg.selected")) { store.exportSVGToFile(selectedOnly: true, dark: colorScheme == .dark) }
+                    .disabled(store.selectedPaneIDs.isEmpty)
+            } label: { toolbarLabel("square.and.arrow.up") }
+            .menuStyle(.borderlessButton).fixedSize()
             .help(L10n.string("toolbar.export_comparison"))
             .disabled(store.isDatasetLoading)
         }
@@ -111,6 +116,10 @@ struct WorkspaceToolbar: View {
 
     private var zoomGroup: some View {
         HStack(spacing: 2) {
+            Button(action: store.resetImageZoom) {
+                Text(L10n.string("viewport.reset")).font(.caption)
+            }.help(L10n.string("viewport.reset"))
+
             Button(action: store.zoomOut) {
                 toolbarLabel("minus.magnifyingglass")
             }
@@ -170,6 +179,16 @@ struct WorkspaceToolbar: View {
             .fixedSize()
             .help("Language / 语言")
             .accessibilityLabel("Language / 语言")
+
+            Menu {
+                Picker(L10n.string("settings.appearance"), selection: $settingsController.theme) {
+                    ForEach(AppTheme.allCases) { theme in
+                        L10n.text(theme.titleKey).tag(theme)
+                    }
+                }
+            } label: { Image(systemName: "circle.lefthalf.filled") }
+            .menuStyle(.borderlessButton).fixedSize()
+            .help(L10n.string("settings.appearance"))
 
             Button(action: onOpenAdvancedSettings) {
                 toolbarLabel("gearshape")

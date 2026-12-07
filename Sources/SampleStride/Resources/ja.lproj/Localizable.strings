@@ -319,3 +319,9 @@
 "tone_curve.reset_rgb" = "RGBをリセット";
 
 "dataset.still_displaying" = "表示中：%@";
+
+"viewport.reset" = "画像を100%に戻す";
+
+"export.svg.all" = "現在の配置をSVGで書き出す…";
+
+"export.svg.selected" = "選択した画像をSVGで書き出す…";

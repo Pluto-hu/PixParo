@@ -67,6 +67,14 @@ Image cells follow the reference image aspect ratio. Full-image mode preserves e
 
 Command-scroll over image pixels zooms within the existing pane (respecting linked viewports). Over letterbox space, captions, gaps, or unused cells it scales the grid, capped at about 1% per event with finer trackpad increments. Ordinary scrolling remains unchanged. Startup restores whole-image fit while keeping rotation; explicitly opened saved workspaces retain their saved viewports. Layout zoom controls use 1% increments and keep manually zoomed content proportional to its frame. The 100% button resets only the grid scale, preserving relative image zoom. A native scroll container handles blank-space events directly, including events forwarded from image letterboxing. Native pinch recognition also supports trackpads and mouse tools such as Mac Mouse Fix that translate Command-wheel into magnification gestures, without requiring those tools for ordinary mouse scrolling.
 
+## Selection, themes and SVG export
+
+Image-wheel and pinch zoom stop at whole-image fit (100% of the pane). **Image 100%** resets image viewports; the bottom-right **100%** resets only the layout scale. Images have no border unless selected. Click a picture to select it, click canvas whitespace to clear selection, Command-drag to marquee-select, or Command-click to toggle individual pictures.
+
+The half-filled circle menu switches between light, dark and system appearance and remembers the choice. Default caption colors adapt; custom text colors stay as chosen.
+
+The export menu supports the current source page or selected pictures as SVG. Images are embedded PNG data and captions are vector text. Viewports, rotation, grid positions, gaps and caption styling are retained. Selected-only exports crop outside margins while preserving holes and relative cell positions; selection decorations are omitted. Photos remain raster images inside the standalone SVG.
+
 ## Validate
 
 ```bash

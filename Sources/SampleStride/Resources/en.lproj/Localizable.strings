@@ -339,3 +339,9 @@
 "status.loaded_file" = "Loaded %@.";
 
 "dataset.still_displaying" = "Still displaying: %@";
+
+"viewport.reset" = "Image 100%";
+
+"export.svg.all" = "Export current layout as SVG…";
+
+"export.svg.selected" = "Export selected images as SVG…";

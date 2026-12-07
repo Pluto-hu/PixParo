@@ -25,7 +25,7 @@ enum ComparisonExportViewportRenderer {
         return rotatedImage.cropping(to: cropRect) ?? rotatedImage
     }
 
-    private static func rasterizedImage(_ image: CGImage, rotationQuarterTurns: Int) -> CGImage? {
+    static func rasterizedImage(_ image: CGImage, rotationQuarterTurns: Int) -> CGImage? {
         let normalizedTurns = ((rotationQuarterTurns % 4) + 4) % 4
         guard normalizedTurns != 0 else {
             return image

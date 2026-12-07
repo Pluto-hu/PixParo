@@ -159,8 +159,9 @@ final class ComparisonCanvasSurface: NSView {
 
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
-        onSelect()
         let point = convert(event.locationInWindow, from: nil)
+        guard containsImage(at: point) else { super.mouseDown(with: event); return }
+        onSelect()
         if allowsCropEditing && showCropOverlay && event.modifierFlags.contains(.option) {
             cropDragStartNormalized = normalizedImagePoint(from: point)
         } else { lastDrag = point }
@@ -224,10 +225,7 @@ final class ComparisonCanvasSurface: NSView {
 
     private func zoom(by factor: CGFloat) {
         guard factor.isFinite && factor > 0 else { return }
-        var next = viewport
-        next.zoomScale = min(max(geometry.scale * factor, 0.0001), 20)
-        next.zoomMode = .manual
-        commit(next)
+        commit(geometry.zoomed(by: factor))
     }
 
     private func pan(_ delta: CGPoint) {

@@ -3,16 +3,18 @@ import SwiftUI
 
 struct PresentationControls: View {
     @Bindable var store: WorkspaceStore
+    @Environment(\.colorScheme) private var colorScheme
     var section: Section
     @State private var hexColor = "#000000"
     enum Section { case layout, spacing, caption }
 
     private var color: Binding<Color> {
         Binding(get: {
-            Color(red: store.presentation.textColor.red, green: store.presentation.textColor.green, blue: store.presentation.textColor.blue)
+            let value = store.presentation.captionColor(dark: colorScheme == .dark)
+            return Color(red: value.red, green: value.green, blue: value.blue)
         }, set: { value in
             guard let rgb = NSColor(value).usingColorSpace(.sRGB) else { return }
-            store.presentation.textColor = CaptionColor(red: rgb.redComponent, green: rgb.greenComponent, blue: rgb.blueComponent)
+            store.presentation.setCaptionColor(CaptionColor(red: rgb.redComponent, green: rgb.greenComponent, blue: rgb.blueComponent))
         })
     }
 
@@ -67,12 +69,12 @@ struct PresentationControls: View {
                 TextField("#000000", text: $hexColor)
                     .textFieldStyle(.roundedBorder)
                     .onSubmit {
-                        if let value = CaptionColor(hex: hexColor) { store.presentation.textColor = value }
+                        if let value = CaptionColor(hex: hexColor) { store.presentation.setCaptionColor(value) }
                         hexColor = store.presentation.textColor.hex
                     }
                     .accessibilityLabel(L10n.string("dataset.layout.hex_color"))
             }
-            .onAppear { hexColor = store.presentation.textColor.hex }
+            .onAppear { hexColor = store.presentation.captionColor(dark: colorScheme == .dark).hex }
             .onChange(of: store.presentation.textColor) { _, value in hexColor = value.hex }
             Text(L10n.string("dataset.layout.caption_hint")).font(.caption).foregroundStyle(.secondary)
         }

@@ -319,3 +319,9 @@
 "tone_curve.reset_rgb" = "重置 RGB 曲线";
 
 "dataset.still_displaying" = "仍在显示：%@";
+
+"viewport.reset" = "图像 100%";
+
+"export.svg.all" = "导出当前排版为 SVG…";
+
+"export.svg.selected" = "导出选中图片为 SVG…";

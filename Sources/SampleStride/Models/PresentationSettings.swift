@@ -26,6 +26,7 @@ struct PresentationSettings: Codable, Equatable, Sendable {
     var fontSize = 18.0
     var textColor = CaptionColor()
     var sizing: ImageSizing = .fit
+    var usesAdaptiveCaptionColor: Bool? = nil
 
     // A fixed, single-line caption band: text length, font and size cannot move images.
     static let captionHeight: CGFloat = 44
@@ -96,6 +97,12 @@ struct PresentationGeometry: Equatable {
         captionHeight = settings.showCaptions ? PresentationSettings.captionHeight : 0
     }
 
+    func cellRect(at index: Int) -> CGRect {
+        CGRect(x: CGFloat(index % columns) * (cellSize.width + horizontalGap),
+               y: CGFloat(index / columns) * (cellSize.height + verticalGap),
+               width: cellSize.width, height: cellSize.height)
+    }
+
     func range(page: Int, paneCount: Int) -> Range<Int> {
         let page = min(max(page, 0), pageCount - 1)
         let start = min(page * capacity, paneCount)
@@ -109,6 +116,20 @@ struct ImageViewportGeometry {
     let containerSize: CGSize
     let viewport: ViewportState
     let sizing: ImageSizing
+
+    var wholeImageScale: CGFloat {
+        max(0.0001, min(containerSize.width / max(rotatedSize.width, 1), containerSize.height / max(rotatedSize.height, 1)))
+    }
+
+    func zoomed(by factor: CGFloat) -> ViewportState {
+        guard factor.isFinite, factor > 0 else { return viewport }
+        let desired = max(wholeImageScale, scale * factor)
+        if desired <= wholeImageScale * 1.000001 { return viewport.fittingWholeImage() }
+        var result = viewport
+        result.zoomMode = .manual
+        result.zoomScale = min(desired, max(20, wholeImageScale * 20))
+        return result.clamped()
+    }
 
     var rotatedSize: CGSize {
         viewport.rotationQuarterTurns.isMultiple(of: 2) ? imageSize : CGSize(width: imageSize.height, height: imageSize.width)
@@ -163,5 +184,17 @@ extension PresentationSettings {
         if fontFamily == "System" { return .systemFont(ofSize: fontSize) }
         return NSFontManager.shared.font(withFamily: fontFamily, traits: [], weight: 5, size: fontSize)
             ?? NSFont(name: fontFamily, size: fontSize) ?? .systemFont(ofSize: fontSize)
+    }
+}
+
+extension PresentationSettings {
+    mutating func setCaptionColor(_ color: CaptionColor) {
+        textColor = color
+        usesAdaptiveCaptionColor = false
+    }
+
+    func captionColor(dark: Bool) -> CaptionColor {
+        let adaptive = usesAdaptiveCaptionColor ?? (textColor == CaptionColor())
+        return adaptive && dark ? CaptionColor(red: 0.92, green: 0.92, blue: 0.92) : textColor
     }
 }

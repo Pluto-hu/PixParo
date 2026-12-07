@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 struct ImagePaneView: View {
     var store: WorkspaceStore
     var pane: ImagePaneState
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(spacing: 0) {
@@ -44,30 +45,30 @@ struct ImagePaneView: View {
             if store.presentation.showCaptions {
                 Text(pane.title)
                     .font(Font(store.presentation.captionFont))
-                    .foregroundStyle(Color(red: store.presentation.textColor.red, green: store.presentation.textColor.green, blue: store.presentation.textColor.blue))
+                    .foregroundStyle(captionColor)
                     .lineLimit(1).truncationMode(.middle)
                     .frame(maxWidth: .infinity)
                     .frame(height: PresentationSettings.captionHeight)
-                    .background(Color.white)
+                    .background(Color(nsColor: .textBackgroundColor))
                     .help(pane.title)
+                    .onTapGesture { store.selectPane(pane.id) }
             }
         }
         .background(Color(nsColor: .textBackgroundColor))
         .clipShape(Rectangle())
-        .overlay(
-            Rectangle()
-                .stroke(
-                    store.isSelected(pane) ? Color.accentColor : Color.secondary.opacity(0.25),
-                    lineWidth: store.isSelected(pane) ? 2 : 1
-                )
-        )
-        .contentShape(Rectangle())
-        .onTapGesture {
-            store.selectPane(pane.id)
+        .overlay {
+            if store.isSelected(pane) {
+                Rectangle().strokeBorder(Color.blue, lineWidth: 2).allowsHitTesting(false)
+            }
         }
         .onDrop(of: [UTType.fileURL.identifier], isTargeted: nil) { providers in
             store.loadDroppedItemProviders(providers, into: pane.id)
         }
+    }
+
+    private var captionColor: Color {
+        let color = store.presentation.captionColor(dark: colorScheme == .dark)
+        return Color(red: color.red, green: color.green, blue: color.blue)
     }
 
     private var emptyState: some View {

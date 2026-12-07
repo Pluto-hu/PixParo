@@ -319,3 +319,9 @@
 "tone_curve.channel.label" = "채널";
 
 "dataset.still_displaying" = "현재 표시 중: %@";
+
+"viewport.reset" = "이미지 100%로 복원";
+
+"export.svg.all" = "현재 배치를 SVG로 내보내기…";
+
+"export.svg.selected" = "선택한 이미지를 SVG로 내보내기…";

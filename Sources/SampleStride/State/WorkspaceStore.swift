@@ -28,6 +28,7 @@ private final class KeyMonitorHandle {
 final class WorkspaceStore {
     var layout: ComparisonLayout = .two {
         didSet {
+            selectedPaneIDs.formIntersection(Set(visiblePanes.map(\.id)))
             if !visiblePanes.contains(where: { $0.id == activePaneID }) {
                 activePaneID = visiblePanes.first?.id
             }
@@ -50,7 +51,9 @@ final class WorkspaceStore {
             scheduleWorkspaceSnapshotSave()
         }
     }
-    var layoutPage = 0
+    var layoutPage = 0 {
+        didSet { if layoutPage != oldValue { clearSelection() } }
+    }
     var highlightRect: CGRect?
     var showInspector = true
     var selectedTopInfoFieldIDs = TopInfoOverlayPreferences.loadSelectedFieldIDs() {
@@ -112,6 +115,7 @@ final class WorkspaceStore {
     private let imageAdjustmentRenderer = ImageAdjustmentRenderer.shared
     private let imageAnalysisRenderer = ImageAnalysisRenderer.shared
     private let twoPaneAnalysisRenderer = TwoPaneAnalysisRenderer.shared
+    private(set) var selectedPaneIDs: Set<UUID> = []
     private var activePaneID: UUID?
     private var adjustmentDispatchTask: Task<Void, Never>?
     private var blinkTimer: Timer?
@@ -185,10 +189,11 @@ final class WorkspaceStore {
     }
 
     func isSelected(_ pane: ImagePaneState) -> Bool {
-        pane.id == activePane?.id
+        selectedPaneIDs.contains(pane.id)
     }
 
     func selectPane(_ paneID: UUID) {
+        selectedPaneIDs = [paneID]
         guard activePaneID != paneID else {
             return
         }
@@ -284,20 +289,49 @@ final class WorkspaceStore {
         }
     }
 
-    func zoomIn() {
-        let scale = effectiveActiveZoomScale()
-        mutateActiveViewport { viewport in
-            viewport.zoomMode = .manual
-            viewport.zoomScale = scale * 1.25
-        }
+    func zoomIn() { zoomActiveImage(by: 1.25) }
+    func zoomOut() { zoomActiveImage(by: 1 / 1.25) }
+
+    private func zoomActiveImage(by factor: CGFloat) {
+        guard let pane = activePane, let image = displayCGImage(for: pane) else { return }
+        let grid = presentationGeometry(viewportWidth: comparisonCanvasSize.width)
+        let geometry = ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: grid.imageSize, viewport: pane.viewport, sizing: presentation.sizing)
+        let next = geometry.zoomed(by: factor)
+        mutateActiveViewport { $0 = next }
     }
 
-    func zoomOut() {
-        let scale = effectiveActiveZoomScale()
-        mutateActiveViewport { viewport in
-            viewport.zoomMode = .manual
-            viewport.zoomScale = scale / 1.25
+    func resetImageZoom() { fitAllImages() }
+
+    func clearSelection() { selectedPaneIDs.removeAll() }
+
+    func handleCanvasClick(at point: CGPoint, toggling: Bool = false) {
+        let grid = presentationGeometry(viewportWidth: comparisonCanvasSize.width)
+        let range = grid.range(page: layoutPage, paneCount: visiblePanes.count)
+        for (index, pane) in visiblePanes[range].enumerated() {
+            guard let image = displayCGImage(for: pane) else { continue }
+            let cell = grid.cellRect(at: index)
+            let local = CGPoint(x: point.x - cell.minX, y: point.y - cell.minY)
+            let viewport = ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: grid.imageSize, viewport: pane.viewport, sizing: presentation.sizing)
+            let imageBounds = CGRect(origin: .zero, size: grid.imageSize)
+            let caption = CGRect(x: 0, y: grid.imageSize.height, width: cell.width, height: grid.captionHeight)
+            if (imageBounds.contains(local) && viewport.imageRect.contains(local)) || caption.contains(local) {
+                if toggling {
+                    if selectedPaneIDs.contains(pane.id) { selectedPaneIDs.remove(pane.id) }
+                    else { selectedPaneIDs.insert(pane.id) }
+                    applySelectPane(pane.id)
+                } else { selectPane(pane.id) }
+                return
+            }
         }
+        if !toggling { clearSelection() }
+    }
+
+    func selectPanes(intersecting rect: CGRect) {
+        let grid = presentationGeometry(viewportWidth: comparisonCanvasSize.width)
+        let range = grid.range(page: layoutPage, paneCount: visiblePanes.count)
+        selectedPaneIDs = Set(visiblePanes[range].enumerated().compactMap { index, pane in
+            pane.loadedImage != nil && grid.cellRect(at: index).intersects(rect) ? pane.id : nil
+        })
     }
 
     private func effectiveActiveZoomScale() -> CGFloat {
@@ -820,6 +854,29 @@ final class WorkspaceStore {
         commitAdjustments(next)
     }
 
+    func exportSVGToFile(selectedOnly: Bool = false, dark: Bool) {
+        guard !isDatasetLoading else { return }
+        let grid = presentationGeometry(viewportWidth: comparisonCanvasSize.width)
+        let displayed = visiblePanes[grid.range(page: layoutPage, paneCount: visiblePanes.count)]
+        let values = displayed.enumerated().map { index, pane in
+            SVGComparisonExporter.Pane(id: pane.id, index: index, title: pane.title,
+                image: displayCGImage(for: pane) ?? pane.loadedImage?.cgImage, viewport: pane.viewport)
+        }
+        guard let svg = SVGComparisonExporter.export(panes: values, geometry: grid, settings: presentation,
+                selectedIDs: selectedOnly ? selectedPaneIDs : nil, dark: dark) else {
+            statusMessage = L10n.string("status.export_no_images")
+            return
+        }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.svg]
+        panel.nameFieldStringValue = TimestampedFilename.make(fromDefaultFilename: "SampleStride.svg")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try svg.write(to: url, atomically: true, encoding: .utf8)
+            statusMessage = L10n.string("status.export_saved", url.lastPathComponent)
+        } catch { statusMessage = L10n.string("status.export_failed") }
+    }
+
     func exportComparisonToFile() {
         guard !isDatasetLoading else { return }
         let geometry = presentationGeometry(viewportWidth: comparisonCanvasSize.width)
@@ -1085,6 +1142,7 @@ final class WorkspaceStore {
         let loadToken = pane.loadToken
         pane.adjustmentRevision += 1
         activePaneID = pane.id
+        selectedPaneIDs = [pane.id]
 
         publishOnNextMainTurn { [weak self] in
             guard pane.loadToken == loadToken else {
@@ -1839,6 +1897,7 @@ extension WorkspaceStore {
     }
 
     private func clearDatasetPanes(viewports: [ViewportState], preserve: Bool) {
+        clearSelection()
         histogramTask?.cancel()
         for (index, pane) in panes.enumerated() {
             pane.viewport = preserve && viewports.indices.contains(index) ? viewports[index] : ViewportState()

@@ -319,3 +319,9 @@
 "tone_curve.reset_rgb" = "Restablecer RGB";
 
 "dataset.still_displaying" = "Todavía se muestra: %@";
+
+"viewport.reset" = "Imagen al 100 %";
+
+"export.svg.all" = "Exportar diseño actual como SVG…";
+
+"export.svg.selected" = "Exportar imágenes seleccionadas como SVG…";
