@@ -207,7 +207,7 @@ final class ComparisonCanvasSurface: NSView {
                 cachedSource = source; cachedRegion = spec; cachedRotation = viewport.rotationQuarterTurns
             }
             if let crop = cachedCrop {
-                let frame = MagnifierGeometry.previewFrame(imageSize: bounds.size, cropSize: CGSize(width: crop.width, height: crop.height), mainScale: geometry.scale, settings: spec.settings)
+                let frame = MagnifierGeometry.previewFrame(imageSize: bounds.size, cropSize: CGSize(width: crop.width, height: crop.height), mainScale: geometry.scale, settings: spec.settings, visibleImageRect: geometry.imageRect.intersection(bounds))
                 MagnifierRenderer.drawPreview(crop, frame: frame, mainScale: geometry.scale, settings: spec.settings)
             }
         }
@@ -220,7 +220,7 @@ final class ComparisonCanvasSurface: NSView {
         onSelect()
         if let spec = magnifierRegion, spec.settings.placement != .below, let source = sourceCGImage,
            let cropSize = MagnifierGeometry.rotatedCropSize(imageSize: CGSize(width: source.width, height: source.height), region: spec.rect, rotation: viewport.rotationQuarterTurns),
-           MagnifierGeometry.previewFrame(imageSize: bounds.size, cropSize: cropSize, mainScale: geometry.scale, settings: spec.settings).contains(point) {
+           MagnifierGeometry.previewFrame(imageSize: bounds.size, cropSize: cropSize, mainScale: geometry.scale, settings: spec.settings, visibleImageRect: geometry.imageRect.intersection(bounds)).contains(point) {
             return // The inset is a preview, not an untransformed source region.
         }
         if allowsMagnifierSelection {

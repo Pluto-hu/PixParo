@@ -62,18 +62,19 @@ enum MagnifierGeometry {
             return CGRect(x: visible.minX, y: imageSize.height + 8, width: visible.width,
                           height: visible.width * cropSize.height / max(cropSize.width, 1))
         }
-        let margin = min(8, min(imageSize.width, imageSize.height) / 10)
+        let available = visibleImageRect ?? CGRect(origin: .zero, size: imageSize)
+        let margin = min(8, min(available.width, available.height) / 10)
         let natural = CGSize(width: cropSize.width * mainScale * settings.factor, height: cropSize.height * mainScale * settings.factor)
         // Apply one scale to both axes. Independent width/height limits changed
         // the crop's aspect ratio and clipped away the edges of the selection.
         let fit = min(1,
-                      max(0, min(imageSize.width * 0.46, imageSize.width - 2 * margin)) / max(natural.width, 0.0001),
-                      max(0, min(imageSize.height * 0.46, imageSize.height - 2 * margin)) / max(natural.height, 0.0001))
+                      max(0, available.width - 2 * margin) / max(natural.width, 0.0001),
+                      max(0, available.height - 2 * margin) / max(natural.height, 0.0001))
         let size = CGSize(width: natural.width * fit, height: natural.height * fit)
         let right = settings.placement == .topRight || settings.placement == .bottomRight
         let bottom = settings.placement == .bottomLeft || settings.placement == .bottomRight
-        return CGRect(x: right ? imageSize.width - size.width - margin : margin,
-                      y: bottom ? imageSize.height - size.height - margin : margin, width: size.width, height: size.height)
+        return CGRect(x: right ? available.maxX - size.width - margin : available.minX + margin,
+                      y: bottom ? available.maxY - size.height - margin : available.minY + margin, width: size.width, height: size.height)
     }
     static func drawingRect(cropSize: CGSize, mainScale: CGFloat, factor: Double, frame: CGRect, placement: MagnifierSettings.Placement = .bottomRight) -> CGRect {
         if placement == .below { return frame }

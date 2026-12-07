@@ -160,6 +160,27 @@ private struct DatasetFixture {
     #expect(store.panes[1].loadedImage == nil)
     if case .missing = store.panes[1].loadState {} else { Issue.record("Missing image must have a placeholder") }
     #expect(store.panes[0].viewport == viewport)
+    store.magnifier = MagnifierSettings(isEnabled: true)
+    store.setMagnifierRegion(CGRect(x: 0, y: 0, width: 0.5, height: 0.5), from: store.panes[0].id)
+    #expect(!store.magnifierRegions.isEmpty)
+    store.dataset.go(to: 1)
+    #expect(store.magnifierRegions.isEmpty)
+    for _ in 0..<400 {
+        if !store.isDatasetLoading { break }
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(store.panes[0].loadedImage?.url.lastPathComponent == "2.png")
+    #expect(store.magnifierRegions.isEmpty)
+    store.setMagnifierRegion(CGRect(x: 0, y: 0, width: 0.25, height: 0.25), from: store.panes[0].id)
+    #expect(!store.magnifierRegions.isEmpty)
+    store.dataset.go(to: 2)
+    #expect(store.magnifierRegions.isEmpty)
+    for _ in 0..<400 {
+        if !store.isDatasetLoading { break }
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(store.panes[0].loadedImage?.url.lastPathComponent == "10.png")
+    #expect(store.magnifierRegions.isEmpty)
     store.dataset.close()
     try await Task.sleep(for: .milliseconds(30))
     #expect(store.panes.allSatisfy { $0.loadedImage == nil && $0.renderedCGImage == nil })

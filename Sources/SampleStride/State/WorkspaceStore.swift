@@ -1830,8 +1830,8 @@ extension WorkspaceStore {
         datasetPrefetchTask?.cancel()
         datasetRevision = UUID()
         let revision = datasetRevision
+        clearMagnifierRegions()
         if datasetIndexRevision != dataset.indexRevision {
-            clearMagnifierRegions()
             datasetIndexRevision = dataset.indexRevision
             let previousReset = datasetCacheResetTask
             datasetCacheResetTask = Task { [imageLoader] in
@@ -1915,6 +1915,7 @@ extension WorkspaceStore {
     }
 
     private func clearDatasetPanes(viewports: [ViewportState], preserve: Bool) {
+        clearMagnifierRegions()
         clearSelection()
         histogramTask?.cancel()
         for (index, pane) in panes.enumerated() {

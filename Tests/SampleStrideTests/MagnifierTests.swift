@@ -258,7 +258,7 @@ private func quadrantImage() -> CGImage {
 
 
 @Test func boundedOverlayKeepsEntireSelectionAndReportsActualFactor() {
-    for crop in [CGSize(width: 180, height: 90), CGSize(width: 90, height: 180)] {
+    for crop in [CGSize(width: 280, height: 140), CGSize(width: 140, height: 280)] {
         for placement in [MagnifierSettings.Placement.topLeft, .topRight, .bottomLeft, .bottomRight] {
             let settings = MagnifierSettings(isEnabled: true, placement: placement, factor: 4)
             let frame = MagnifierGeometry.previewFrame(imageSize: CGSize(width: 750, height: 1000), cropSize: crop, mainScale: 1, settings: settings)
@@ -298,7 +298,7 @@ private func quadrantImage() -> CGImage {
         let crop = try #require(MagnifierRenderer.crop(image, region: spec.rect, rotation: rotation))
         let cropSize = CGSize(width: crop.width, height: crop.height)
         let main = ImageViewportGeometry(imageSize: CGSize(width: image.width, height: image.height), containerSize: geometry.imageSize, viewport: viewport, sizing: settings.sizing)
-        let frame = MagnifierGeometry.previewFrame(imageSize: geometry.imageSize, cropSize: cropSize, mainScale: main.scale, settings: spec.settings)
+        let frame = MagnifierGeometry.previewFrame(imageSize: geometry.imageSize, cropSize: cropSize, mainScale: main.scale, settings: spec.settings, visibleImageRect: main.imageRect.intersection(CGRect(origin: .zero, size: geometry.imageSize)))
         let png = try #require(ComparisonExportRenderer.renderPresentation(panes: [.init(title: "Edge test", image: image, viewport: viewport, magnifier: spec)], geometry: geometry, settings: settings))
         let bitmap = NSBitmapImageRep(cgImage: png)
         let expected = NSBitmapImageRep(cgImage: crop)
@@ -317,4 +317,19 @@ private func quadrantImage() -> CGImage {
             #expect(abs(exported - value) < 0.0001)
         }
     }
+}
+
+
+@Test func overlayUsesAvailableImageBoundsBeforeReducingMagnification() {
+    let visible = CGRect(x: 40, y: 20, width: 750, height: 1000)
+    let settings = MagnifierSettings(isEnabled: true, placement: .topRight, factor: 4)
+    let crop = CGSize(width: 180, height: 90)
+    let frame = MagnifierGeometry.previewFrame(imageSize: CGSize(width: 830, height: 1040), cropSize: crop, mainScale: 1, settings: settings, visibleImageRect: visible)
+    #expect(frame.size == CGSize(width: 720, height: 360))
+    #expect(frame.minY == visible.minY + 8 && frame.maxX == visible.maxX - 8)
+    #expect(MagnifierGeometry.effectiveFactor(cropSize: crop, mainScale: 1, frame: frame, settings: settings) == 4)
+    let wideCrop = CGSize(width: 300, height: 90)
+    let capped = MagnifierGeometry.previewFrame(imageSize: CGSize(width: 830, height: 1040), cropSize: wideCrop, mainScale: 1, settings: settings, visibleImageRect: visible)
+    #expect(abs(capped.width - (visible.width - 16)) < 0.000001)
+    #expect(abs(capped.width / capped.height - wideCrop.width / wideCrop.height) < 0.000001)
 }
