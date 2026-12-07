@@ -3,8 +3,6 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ARCHIVE_PATH="${ARCHIVE_PATH:-$ROOT_DIR/.build/archive/SampleStride.xcarchive}"
-DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-$ROOT_DIR/.build/archive-derived}"
 APP_NAME="${APP_NAME:-SampleStride}"
 APP_VERSION_SOURCE="${APP_VERSION_SOURCE:-$ROOT_DIR/Sources/SampleStride/AppVersion.swift}"
 OUTPUT_DIR="${OUTPUT_DIR:-$ROOT_DIR/dist}"
@@ -16,9 +14,9 @@ CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 FRAMEWORKS_DIR="$CONTENTS_DIR/Frameworks"
-EXECUTABLE_PATH="$ARCHIVE_PATH/Products/usr/local/bin/$APP_NAME"
-RESOURCE_BUNDLE_PATH="$DERIVED_DATA_PATH/Build/Intermediates.noindex/ArchiveIntermediates/$APP_NAME/IntermediateBuildFilesPath/UninstalledProducts/macosx/${APP_NAME}_${APP_NAME}.bundle"
-SPARKLE_XCFRAMEWORK_DIR="$DERIVED_DATA_PATH/SourcePackages/artifacts/sparkle/Sparkle/Sparkle.xcframework"
+EXECUTABLE_PATH="${EXECUTABLE_PATH:?Set EXECUTABLE_PATH to the built executable}"
+RESOURCE_BUNDLE_PATH="${RESOURCE_BUNDLE_PATH:?Set RESOURCE_BUNDLE_PATH to the SwiftPM resource bundle}"
+SPARKLE_FRAMEWORK_PATH="${SPARKLE_FRAMEWORK_PATH:?Set SPARKLE_FRAMEWORK_PATH to the universal Sparkle.framework}"
 PLIST_PATH="$CONTENTS_DIR/Info.plist"
 ICON_SOURCE="$ROOT_DIR/Sources/$APP_NAME/Resources/SampleStrideIcon.png"
 ICON_TARGET="$RESOURCES_DIR/SampleStrideIcon.png"
@@ -56,71 +54,28 @@ SWIFT
 }
 
 write_info_plist() {
-  local marketing_version="$1"
-  local build_number="$2"
-
-  cat > "$PLIST_PATH" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleDevelopmentRegion</key>
-  <string>en</string>
-  <key>CFBundleExecutable</key>
-  <string>${APP_NAME}</string>
-  <key>CFBundleIconFile</key>
-  <string>SampleStride</string>
-  <key>CFBundleIdentifier</key>
-  <string>com.samplestride.app</string>
-  <key>CFBundleInfoDictionaryVersion</key>
-  <string>6.0</string>
-  <key>CFBundleLocalizations</key>
-  <array>
-    <string>en</string>
-    <string>zh-Hans</string>
-    <string>fr</string>
-    <string>de</string>
-    <string>it</string>
-    <string>ja</string>
-    <string>ko</string>
-    <string>pt-PT</string>
-    <string>pt-BR</string>
-    <string>es</string>
-  </array>
-  <key>CFBundleName</key>
-  <string>${APP_NAME}</string>
-  <key>CFBundlePackageType</key>
-  <string>APPL</string>
-  <key>CFBundleShortVersionString</key>
-  <string>${marketing_version}</string>
-  <key>CFBundleVersion</key>
-  <string>${build_number}</string>
-  <key>LSMinimumSystemVersion</key>
-  <string>14.0</string>
-  <key>NSHighResolutionCapable</key>
-  <true/>
-  <key>NSPrincipalClass</key>
-  <string>NSApplication</string>
-EOF
-
-  if [[ -n "$SPARKLE_FEED_URL" ]]; then
-    cat >> "$PLIST_PATH" <<EOF
-  <key>SUFeedURL</key>
-  <string>${SPARKLE_FEED_URL}</string>
-EOF
-  fi
-
-  if [[ -n "$SPARKLE_PUBLIC_ED_KEY" ]]; then
-    cat >> "$PLIST_PATH" <<EOF
-  <key>SUPublicEDKey</key>
-  <string>${SPARKLE_PUBLIC_ED_KEY}</string>
-EOF
-  fi
-
-  cat >> "$PLIST_PATH" <<EOF
-</dict>
-</plist>
-EOF
+  # Preserve document type declarations and all other canonical app metadata.
+  python3 - "$ROOT_DIR/Sources/$APP_NAME/Info.plist" "$PLIST_PATH" "$1" "$2" "$SPARKLE_FEED_URL" "$SPARKLE_PUBLIC_ED_KEY" "$RESOURCE_BUNDLE_PATH" <<'PLIST'
+import plistlib
+import sys
+from pathlib import Path
+source, target, version, build, feed, public_key, resources = sys.argv[1:]
+with open(source, "rb") as file:
+    info = plistlib.load(file)
+# SwiftPM lowercases resource directory names (e.g. zh-hans.lproj).
+# Advertise the canonical identifiers from the source localization directories.
+locales = {p.stem.lower(): p.stem for p in (Path(source).parent / "Resources").glob("*.lproj")}
+info.update(CFBundleShortVersionString=version, CFBundleVersion=build,
+            CFBundleIconFile="SampleStride", NSHighResolutionCapable=True,
+            NSPrincipalClass="NSApplication",
+            CFBundleLocalizations=sorted(locales.get(p.stem.lower(), p.stem) for p in Path(resources).glob("*.lproj")))
+if feed:
+    info["SUFeedURL"] = feed
+if public_key:
+    info["SUPublicEDKey"] = public_key
+with open(target, "wb") as file:
+    plistlib.dump(info, file, sort_keys=False)
+PLIST
 }
 
 create_icns() {
@@ -142,34 +97,14 @@ create_icns() {
   rm -rf "$ICONSET_DIR"
 }
 
-resolve_sparkle_framework_path() {
-  local candidate
-
-  for candidate in \
-    "$SPARKLE_XCFRAMEWORK_DIR/macos-arm64_x86_64/Sparkle.framework" \
-    "$(find "$DERIVED_DATA_PATH/SourcePackages/artifacts" -path '*/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework' -type d 2>/dev/null | head -n 1)"; do
-    if [[ -n "$candidate" && -d "$candidate" ]]; then
-      printf '%s\n' "$candidate"
-      return 0
-    fi
-  done
-
-  return 1
-}
-
 copy_sparkle_framework() {
-  local sparkle_framework_path=""
-
-  sparkle_framework_path="$(resolve_sparkle_framework_path || true)"
-  if [[ -z "$sparkle_framework_path" ]]; then
-    return
-  fi
-
+  [[ -d "$SPARKLE_FRAMEWORK_PATH" ]] || fail "Sparkle framework not found: $SPARKLE_FRAMEWORK_PATH"
   mkdir -p "$FRAMEWORKS_DIR"
-  ditto "$sparkle_framework_path" "$FRAMEWORKS_DIR/Sparkle.framework"
+  ditto "$SPARKLE_FRAMEWORK_PATH" "$FRAMEWORKS_DIR/Sparkle.framework"
 }
 
 main() {
+  require_cmd python3
   require_cmd perl
   require_cmd ditto
   require_cmd sips
@@ -177,7 +112,7 @@ main() {
   require_cmd install_name_tool
   require_cmd codesign
 
-  [[ -f "$EXECUTABLE_PATH" ]] || fail "Archived executable not found: ${EXECUTABLE_PATH}"
+  [[ -f "$EXECUTABLE_PATH" ]] || fail "Built executable not found: ${EXECUTABLE_PATH}"
   [[ -d "$RESOURCE_BUNDLE_PATH" ]] || fail "Resource bundle not found: ${RESOURCE_BUNDLE_PATH}"
   [[ -f "$APP_VERSION_SOURCE" ]] || fail "Version source file not found: ${APP_VERSION_SOURCE}"
   [[ -f "$ICON_SOURCE" ]] || fail "App icon source not found: ${ICON_SOURCE}"
@@ -210,6 +145,7 @@ main() {
   create_icns
   write_info_plist "$marketing_version" "$build_number"
   codesign --force --deep --sign - "$APP_DIR" >/dev/null
+  codesign --verify --deep --strict "$APP_DIR"
 
   printf 'Packaged app: %s\n' "$APP_DIR"
 }

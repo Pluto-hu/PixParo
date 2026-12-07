@@ -4,6 +4,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION_SOURCE_FILE="$ROOT_DIR/Sources/SampleStride/AppVersion.swift"
+VERSION_PLIST_FILE="$ROOT_DIR/Sources/SampleStride/Info.plist"
 RELEASE_WORKFLOW_NAME="Release"
 RELEASE_WORKFLOW_PATH=".github/workflows/release.yml"
 WORKFLOW_ACTIVATION_POLL_ATTEMPTS=30
@@ -11,6 +12,7 @@ WORKFLOW_ACTIVATION_POLL_SECONDS=2
 WORKFLOW_RUN_POLL_ATTEMPTS=20
 WORKFLOW_RUN_POLL_SECONDS=3
 VERSION_SOURCE_FILE_BACKUP=""
+VERSION_PLIST_FILE_BACKUP=""
 ROLLBACK_ON_EXIT=0
 
 cleanup() {
@@ -20,6 +22,12 @@ cleanup() {
     mv "$VERSION_SOURCE_FILE_BACKUP" "$VERSION_SOURCE_FILE"
   elif [[ -n "$VERSION_SOURCE_FILE_BACKUP" && -f "$VERSION_SOURCE_FILE_BACKUP" ]]; then
     rm -f "$VERSION_SOURCE_FILE_BACKUP"
+  fi
+
+  if [[ $ROLLBACK_ON_EXIT -eq 1 && -n "$VERSION_PLIST_FILE_BACKUP" && -f "$VERSION_PLIST_FILE_BACKUP" ]]; then
+    mv "$VERSION_PLIST_FILE_BACKUP" "$VERSION_PLIST_FILE"
+  elif [[ -n "$VERSION_PLIST_FILE_BACKUP" && -f "$VERSION_PLIST_FILE_BACKUP" ]]; then
+    rm -f "$VERSION_PLIST_FILE_BACKUP"
   fi
 
   exit "$exit_code"
@@ -38,7 +46,7 @@ Examples:
 
 The script will:
   1. Require a clean git worktree on the default branch.
-  2. Bump Sources/SampleStride/AppVersion.swift.
+  2. Bump AppVersion.swift and Info.plist together.
   3. Commit the version bump, create and push tag v<version>.
   4. GitHub Actions will build, package, and publish the release.
 EOF
@@ -125,7 +133,7 @@ dispatch_release_workflow() {
   local tag="$1"
   local default_branch="$2"
 
-  gh workflow run "$RELEASE_WORKFLOW_NAME" --ref "$default_branch" -f tag="$tag" >/dev/null
+  gh workflow run "$RELEASE_WORKFLOW_NAME" --ref "$default_branch" -f tag="$tag" -f publish=true >/dev/null
 }
 
 extract_value() {
@@ -212,6 +220,9 @@ apply_version_bump() {
 
   perl -0pi -e 's/static let marketingVersion = "[^"]+"/static let marketingVersion = "'"${version}"'"/g' "$VERSION_SOURCE_FILE"
   perl -0pi -e 's/static let buildNumber = "[^"]+"/static let buildNumber = "'"${build_number}"'"/g' "$VERSION_SOURCE_FILE"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$VERSION_PLIST_FILE"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$VERSION_PLIST_FILE"
+  python3 "$ROOT_DIR/scripts/check-release-version.py" --tag "v$version" >/dev/null
 }
 
 main() {
@@ -241,11 +252,13 @@ main() {
   require_cmd git
   require_cmd gh
   require_cmd perl
+  require_cmd python3
 
   [[ -f "$VERSION_SOURCE_FILE" ]] || fail "Version source file not found: ${VERSION_SOURCE_FILE}"
 
   gh auth status >/dev/null 2>&1 || fail "GitHub CLI is not authenticated. Run 'gh auth login' first."
 
+  python3 "$ROOT_DIR/scripts/check-release-version.py" >/dev/null
   assert_clean_worktree
   assert_default_branch
 
@@ -280,13 +293,16 @@ main() {
   printf 'Releasing %s (build %s -> %s)\n' "$next_version" "$current_build" "$next_build"
 
   VERSION_SOURCE_FILE_BACKUP="${VERSION_SOURCE_FILE}.release.bak"
+  VERSION_PLIST_FILE_BACKUP="${VERSION_PLIST_FILE}.release.bak"
   cp "$VERSION_SOURCE_FILE" "$VERSION_SOURCE_FILE_BACKUP"
+  cp "$VERSION_PLIST_FILE" "$VERSION_PLIST_FILE_BACKUP"
   ROLLBACK_ON_EXIT=1
 
   apply_version_bump "$next_version" "$next_build"
 
-  git -C "$ROOT_DIR" add "$VERSION_SOURCE_FILE"
+  git -C "$ROOT_DIR" add "$VERSION_SOURCE_FILE" "$VERSION_PLIST_FILE"
   git -C "$ROOT_DIR" commit -m "chore(release): ${tag}"
+  ROLLBACK_ON_EXIT=0 # Never restore tracked files behind a completed commit.
   git -C "$ROOT_DIR" tag -a "$tag" -m "$tag"
   git -C "$ROOT_DIR" push origin HEAD
   workflow_id="$(wait_for_release_workflow "$repo")"

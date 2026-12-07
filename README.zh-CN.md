@@ -95,6 +95,36 @@ experiment/
 
 模式、展示位置和默认样式会保存；启动时框选模式默认关闭。切换图片会清除全部选区，返回上一张也不恢复。放大内容直接从内存中的解码图像裁剪，不修改原文件，不重复读取远程图片。PNG/TIFF 与 SVG 导出使用与界面一致的排布、颜色、编号和放大图位置；SVG 背景保持透明。
 
+## 自动打包与发布
+
+当前版本为 **0.1.0**，构建号 **1**。新增两个 GitHub Actions 工作流，均明确使用 Xcode 26.2：
+
+- **CI**：推送到 `main` 或提交 PR 时，在 Apple Silicon、Intel macOS 环境构建、运行测试并检查翻译。
+- **Release**：构建同时支持 Apple Silicon、Intel 的 Universal 应用，生成 DMG、ZIP 和 `SHA256SUMS.txt`。最低系统为 macOS 14，采用 ad-hoc 签名，无需额外配置 Secrets 或 Apple 证书。该构建未经 Apple 公证，首次打开可能需要系统授权；暂未接入软件内自动更新。
+
+首次使用先将已提交的工作流文件推送到 `main`。然后进入仓库 **Actions → Release → Run workflow**，标签留空、**不要勾选 publish**，即可仅生成测试安装包。在该次运行的 Artifacts 中下载，保留期为 14 天。手动运行只有显式勾选 publish，并选中或填写已有版本标签时才会发布。
+
+安装测试确认后，为相同代码创建并推送正式标签：
+
+```bash
+git push origin main
+git tag -a v0.1.0 -m "SampleStride 0.1.0"
+git push origin v0.1.0
+```
+
+标签触发后，工作流自动校验版本、运行测试、编译两种架构并验证安装包；所有附件上传至草稿 Release 后才正式发布。已发布的同版本不会覆盖，后续发布应同步修改 `AppVersion.swift` 和 `Info.plist` 的版本与构建号，递增构建号，再创建新标签。标签必须严格匹配 `v<版本号>`。可选的 `scripts/release.sh` 递增辅助脚本会同步两份版本信息，但其工作流监控功能需要 GitHub CLI 登录。
+
+本地也可以运行与 Actions 一致的打包流程：
+
+```bash
+python3 scripts/check-release-version.py --tag v0.1.0
+bash scripts/build-release.sh
+cd dist
+shasum -a 256 -c SHA256SUMS.txt
+```
+
+产物位于 `dist/`：`SampleStride.app`、`SampleStride-0.1.0-macOS-universal.dmg`、同名 ZIP 和校验文件。
+
 ## 验证
 
 ```bash

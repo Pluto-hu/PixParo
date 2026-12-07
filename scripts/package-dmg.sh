@@ -37,7 +37,7 @@ main() {
   marketing_version="$(extract_value "marketingVersion")"
   [[ -n "$marketing_version" ]] || fail "Could not read marketingVersion from ${APP_VERSION_SOURCE}"
 
-  dmg_path="$OUTPUT_DIR/${APP_NAME}-${marketing_version}.dmg"
+  dmg_path="${DMG_PATH:-$OUTPUT_DIR/${APP_NAME}-${marketing_version}.dmg}"
 
   rm -rf "$STAGING_DIR"
   mkdir -p "$STAGING_DIR"

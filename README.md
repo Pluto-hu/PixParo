@@ -85,6 +85,35 @@ The settings panel edits the selected region's factor, colors, border and factor
 
 Mode, placement and defaults persist; selection mode starts off on launch. All regions clear when changing images, including returning to a previous sample. Crops use decoded images in memory and never rewrite or reread source files. PNG/TIFF and transparent SVG exports share the live layout, colors, numbering, preview positions and styling. Photos remain embedded raster images in SVG.
 
+## Automated builds and releases
+
+The current version is **0.1.0**, build **1**. `.github/workflows/ci.yml` builds, tests and checks translations on Apple Silicon and Intel macOS runners for pushes to `main` and pull requests. The workflows select Xcode 26.2 explicitly.
+
+`.github/workflows/release.yml` builds a Universal app for macOS 14+, packages an ad-hoc-signed DMG and ZIP, and generates `SHA256SUMS.txt`. No extra repository secrets or Apple certificates are required. These builds are not notarized; macOS may require explicit approval on first launch. In-app Sparkle updates are not configured yet.
+
+First push the committed workflow files to `main`. To test packaging, open **Actions → Release → Run workflow**, leave the tag empty and **publish unchecked**. Download the installation files from that run's Artifacts; they are retained for 14 days. Manual runs publish only when **publish** is explicitly checked and an existing version tag is selected or supplied.
+
+After testing, publish the current version by tagging the same committed code:
+
+```bash
+git push origin main
+git tag -a v0.1.0 -m "SampleStride 0.1.0"
+git push origin v0.1.0
+```
+
+The tag triggers verification, builds both architectures, verifies the archives, then uploads all assets to a draft GitHub Release before publishing it. An already-published version is never overwritten; use a new version tag for subsequent releases. Keep `AppVersion.swift` and `Info.plist` version/build values in sync and increment the build number. Tags must match exactly (`v<version>`). The optional `scripts/release.sh` bump helper updates both files and requires an authenticated GitHub CLI for workflow monitoring.
+
+Local packaging uses the same script as Actions:
+
+```bash
+python3 scripts/check-release-version.py --tag v0.1.0
+bash scripts/build-release.sh
+cd dist
+shasum -a 256 -c SHA256SUMS.txt
+```
+
+Outputs: `dist/SampleStride.app`, `SampleStride-0.1.0-macOS-universal.dmg`, `SampleStride-0.1.0-macOS-universal.zip`, and `SHA256SUMS.txt`.
+
 ## Validate
 
 ```bash

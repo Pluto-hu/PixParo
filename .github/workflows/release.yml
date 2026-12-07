@@ -1,0 +1,114 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing version tag, e.g. v0.1.0; leave empty for a test build'
+        type: string
+        required: false
+      publish:
+        description: 'Publish a GitHub Release (requires an existing tag)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate version and tag
+        id: version
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
+          REQUESTED_PUBLISH: ${{ inputs.publish }}
+        run: |
+          tag="$REQUESTED_TAG"
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+          elif [[ -z "$tag" && "$GITHUB_REF_TYPE" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+          fi
+          if [[ -n "$tag" ]]; then
+            version="$(python3 scripts/check-release-version.py --tag "$tag")"
+            [[ "$(git rev-parse "refs/tags/$tag^{commit}")" == "$(git rev-parse HEAD)" ]]
+          else
+            [[ "$REQUESTED_PUBLISH" != true ]] || { echo 'Publishing requires an existing version tag'; exit 1; }
+            version="$(python3 scripts/check-release-version.py)"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Verify
+        run: |
+          python3 -m unittest discover -s scripts/tests -v
+          bash scripts/verify_comparison_adjustments.sh
+      - name: Build universal app and installation packages
+        run: bash scripts/build-release.sh
+      - name: Upload installation packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: SampleStride-${{ steps.version.outputs.version }}-macOS-universal
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+          path: |
+            dist/SampleStride-${{ steps.version.outputs.version }}-macOS-universal.dmg
+            dist/SampleStride-${{ steps.version.outputs.version }}-macOS-universal.zip
+            dist/SHA256SUMS.txt
+
+  publish:
+    needs: build
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: SampleStride-${{ needs.build.outputs.version }}-macOS-universal
+          path: dist
+      - name: Publish verified packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          cd dist
+          sha256sum --check SHA256SUMS.txt
+          cat > release-notes.md <<'NOTES'
+          Universal macOS application for Apple Silicon and Intel. Requires macOS 14 or later.
+
+          Open the DMG and drag SampleStride into Applications, or extract the ZIP.
+          This build is ad-hoc signed and not notarized by Apple. macOS may require explicit approval before first launch.
+          Verify downloads using SHA256SUMS.txt. In-app automatic updates are not configured for this release.
+          NOTES
+          assets=("SampleStride-$VERSION-macOS-universal.dmg" "SampleStride-$VERSION-macOS-universal.zip" SHA256SUMS.txt)
+          if draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            [[ "$draft" == true ]] || { echo 'This version is already published; create a new version tag'; exit 1; }
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+          else
+            gh release create "$RELEASE_TAG" "${assets[@]}" --verify-tag --draft \
+              --title "SampleStride $VERSION" --generate-notes --notes-file release-notes.md
+          fi
+          gh release edit "$RELEASE_TAG" --draft=false
