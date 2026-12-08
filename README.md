@@ -25,7 +25,7 @@ Use **中 / EN** at the right of the toolbar, or **Language / 语言** in the me
 Use **Datasets** in the toolbar or menu:
 
 - **Single folder:** browse one directory sequentially.
-- **Discover source folders:** open a parent directory; its immediate subdirectories become naturally ordered sources.
+- **Scan folders:** choose a root, confirm its folder organization, preview dataset coverage, and select up to six methods.
 - **Compare folders:** choose up to six result directories.
 - **Open image list:** load an ordered UTF-8 TXT or one-column CSV. Relative paths resolve against the list file. CSV may have a `path`, `file`, or `filename` header; quote paths containing commas.
 
@@ -41,6 +41,22 @@ Images match by case-sensitive relative path. Recursive scanning is enabled by d
 The sidebar supports source ordering/removal, adding folders, relocating disconnected directories, filtering samples, and rescanning. **Browse sources sequentially** visits one source after another. **Keep zoom and position** preserves viewports across samples.
 
 The bottom bar provides previous/next, sample number, a position slider, and automatic playback. Playback follows the most recent navigation direction and stops at the end. Use **⌘[ / ⌘]** to navigate and **Esc** to pause. The interval is in seconds (0.1–60). **⌥⌘O** opens automatic source discovery.
+
+### Collections organized by method or dataset
+
+**Scan folders** now opens a preview with three explicit folder layouts:
+
+- **Single dataset / Methods**: `root/Method/image.png` (the original source-folder layout).
+- **Datasets / Methods**: `root/Dataset/Method/image.png`.
+- **Methods / Datasets**: `root/Method/Dataset/image.png`.
+
+Choose the common root above all methods/datasets. Discovery reads directory names only; it does not decode images or index every dataset up front. The coverage table shows present, absent and unavailable folders. Select one to six methods, include the desired datasets and click **Start comparing**. More methods can be discovered without silently selecting the first six.
+
+The sidebar lists datasets with method coverage counts, an optional **Only datasets shared by selected methods** filter, method checkboxes/order, and samples scoped to the selected dataset. Method slots remain fixed: a missing dataset, a missing image, and an unavailable folder have distinct placeholders. Sample navigation/playback stays within the current dataset; changing datasets clears magnifier selections and remembers each dataset's last sample.
+
+Collections default to the union of images. Expand **Matching and browsing settings** to choose a reference method or common images. Common-image matching uses only methods with accessible folders for that dataset. An unavailable reference does not silently change to another method; the sidebar offers an entry to choose one explicitly.
+
+Names match exactly. In **Manage…**, use a coverage cell to map a differently named folder and uncheck duplicate/unwanted datasets. Root relocation preserves method identities, comparison order, matching preferences and sample progress when names correspond. Selections and mappings are saved in the workspace. Dataset indices are cached for 30 seconds (up to 12); **Rescan** rediscovers folders and invalidates caches immediately. No source files or sidecar files are written.
 
 ## NFS and remote folders
 

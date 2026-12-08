@@ -48,6 +48,9 @@ struct ContentView: View {
         } message: {
             Text(store.dataset.errorMessage ?? "")
         }
+        .sheet(item: Binding(get: { store.dataset.importDraft }, set: { store.dataset.importDraft = $0 })) { draft in
+            DatasetImportView(draft: draft, onApply: store.dataset.applyCollection)
+        }
         .sheet(isPresented: $showingAdvancedSettings) {
             AdvancedSettingsView(settingsController: settingsController)
         }

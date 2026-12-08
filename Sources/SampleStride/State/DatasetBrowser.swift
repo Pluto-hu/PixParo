@@ -17,6 +17,13 @@ final class DatasetBrowser {
     var search = ""
     var showSidebar = true
     var errorMessage: String?
+    var importDraft: DatasetImportDraft?
+    var datasetSearch = ""
+    var transitionNotice: String?
+    private(set) var sourceAvailability: [UUID: DatasetSourceAvailability] = [:]
+    @ObservationIgnored private var discoveryTask: Task<Void, Never>?
+    @ObservationIgnored private var discoveryRevision = UUID()
+    @ObservationIgnored private var indexCache: [Data: (DatasetScanResult, Date)] = [:]
     @ObservationIgnored var canAdvance: (@MainActor () -> Bool)?
     @ObservationIgnored var onConfiguration: (@MainActor () -> Void)?
     @ObservationIgnored private var direction = 1
@@ -32,7 +39,18 @@ final class DatasetBrowser {
     }
 
     func openSequential() { chooseDirectories(auto: false, sequential: true) }
-    func openAutomatic() { chooseDirectories(auto: true, sequential: false) }
+    func openAutomatic() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false; panel.canChooseDirectories = true
+        panel.message = L10n.string("dataset.collection.choose_root")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        importDraft = DatasetImportDraft(rootPath: url.path)
+    }
+
+    func manageCollection() {
+        guard let collection = configuration.collection else { return }
+        importDraft = DatasetImportDraft(rootPath: collection.rootPath, previous: collection)
+    }
     func openManual() { chooseDirectories(auto: false, sequential: false) }
 
     private func chooseDirectories(auto: Bool, sequential: Bool) {
@@ -70,6 +88,7 @@ final class DatasetBrowser {
     }
 
     func addSources() {
+        if configuration.collection != nil { manageCollection(); return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -83,6 +102,9 @@ final class DatasetBrowser {
     }
 
     func relocate(_ source: DatasetSource) {
+        if configuration.collection != nil {
+            mapCurrentFolder(source.id); return
+        }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -93,11 +115,19 @@ final class DatasetBrowser {
     }
 
     func remove(_ source: DatasetSource) {
+        if configuration.collection != nil { setMethodEnabled(source.id, enabled: false); return }
         configuration.sources.removeAll { $0.id == source.id }
         if !isActive { close() } else { rescan() }
     }
 
     func move(_ source: DatasetSource, offset: Int) {
+        if var collection = configuration.collection,
+           let from = collection.methods.firstIndex(where: { $0.id == source.id }) {
+            let to = from + offset
+            guard collection.methods.indices.contains(to) else { return }
+            collection.methods.swapAt(from, to)
+            applyCollection(collection); return
+        }
         guard let from = configuration.sources.firstIndex(where: { $0.id == source.id }) else { return }
         let to = from + offset
         guard configuration.sources.indices.contains(to) else { return }
@@ -112,41 +142,188 @@ final class DatasetBrowser {
         configuration = config
         configuration.viewports = config.viewports ?? Array(repeating: ViewportState(), count: 6)
         configuration.interval = min(max(config.interval.isFinite ? config.interval : 1, 0.1), 60)
-        search = ""
+        search = ""; datasetSearch = ""; transitionNotice = nil
         showSidebar = true
+        indexCache.removeAll()
         rescan()
     }
 
     func rescan() {
-        stop()
-        scanTask?.cancel()
-        scanRevision = UUID()
+        discoveryTask?.cancel(); discoveryTask = nil
+        discoveryRevision = UUID()
         indexRevision = UUID()
-        let revision = scanRevision
-        let config = configuration
-        isScanning = true
-        samples = []
-        counts = [:]
-        issues = []
-        onSelection?() // Immediately invalidate the previous sample and its pending renders.
+        indexCache.removeAll()
+        guard let collection = configuration.collection else { scanCurrent(); return }
+        stop(); scanTask?.cancel(); scanRevision = UUID()
+        isScanning = true; samples = []; sourceAvailability = [:]
+        onSelection?()
+        let revision = discoveryRevision
+        discoveryTask = Task { [weak self] in
+            let worker = Task.detached(priority: .userInitiated) {
+                try DatasetCollectionScanner.discover(rootPath: collection.rootPath, organization: collection.organization, previous: collection)
+            }
+            do {
+                let result = try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
+                guard let self, !Task.isCancelled, self.discoveryRevision == revision else { return }
+                self.applyCollection(result)
+            } catch {
+                guard let self, !Task.isCancelled, self.discoveryRevision == revision else { return }
+                self.isScanning = false; self.errorMessage = error.localizedDescription; self.onSelection?()
+            }
+        }
+    }
+
+    private struct IndexRequest: Codable {
+        let sources: [DatasetSource]
+        let matching: DatasetMatchMode
+        let recursive: Bool
+        let ignoreExtension: Bool
+        let reference: UUID?
+        let dataset: String?
+    }
+    private func cacheKey(_ config: DatasetConfiguration) -> Data? {
+        guard config.collection != nil else { return nil }
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        return try? encoder.encode(IndexRequest(sources: config.sources, matching: config.matching, recursive: config.recursive,
+            ignoreExtension: config.ignoreExtension, reference: config.referenceSourceID, dataset: config.selectedDatasetID))
+    }
+
+    private func scanCurrent() {
+        stop(); scanTask?.cancel()
+        scanRevision = UUID()
+        let revision = scanRevision, config = configuration
+        isScanning = true; samples = []; counts = [:]; sourceAvailability = [:]
+        issues = config.collection?.issues ?? []
+        onSelection?()
+        let key = cacheKey(config)
+        if let key, let (result, date) = indexCache[key], Date().timeIntervalSince(date) < 30 {
+            finishScan(result, config: config); return
+        }
         scanTask = Task { [weak self] in
             let worker = Task.detached(priority: .userInitiated) { try DatasetScanner.scan(config) }
             do {
                 let result = try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
                 guard let self, !Task.isCancelled, self.scanRevision == revision else { return }
-                self.samples = result.samples
-                self.counts = result.counts
-                self.issues = result.issues
-                self.position = config.currentKey.flatMap { key in result.samples.firstIndex(where: { $0.id == key }) } ?? 0
-                self.configuration.currentKey = self.current?.id
-                self.isScanning = false
-                self.onSelection?()
+                if let key {
+                    if self.indexCache.count >= 12, let oldest = self.indexCache.min(by: { $0.value.1 < $1.value.1 })?.key { self.indexCache.removeValue(forKey: oldest) }
+                    self.indexCache[key] = (result, Date())
+                }
+                self.finishScan(result, config: config)
             } catch {
                 guard let self, !Task.isCancelled, self.scanRevision == revision else { return }
                 self.isScanning = false
                 self.errorMessage = error.localizedDescription
                 self.onSelection?()
             }
+        }
+    }
+
+    private func finishScan(_ result: DatasetScanResult, config: DatasetConfiguration) {
+        samples = result.samples; counts = result.counts; sourceAvailability = result.availability
+        issues = (config.collection?.issues ?? []) + result.issues
+        position = config.currentKey.flatMap { key in result.samples.firstIndex(where: { $0.id == key }) } ?? 0
+        configuration.currentKey = current?.id
+        isScanning = false
+        onSelection?()
+    }
+
+    var visibleDatasets: [DatasetGroup] {
+        configuration.collection?.visibleDatasets(commonOnly: configuration.commonDatasetsOnly ?? false).filter {
+            datasetSearch.isEmpty || $0.name.localizedStandardContains(datasetSearch)
+        } ?? []
+    }
+    var selectedDatasetName: String? { configuration.collection?.datasets.first { $0.id == configuration.selectedDatasetID }?.name }
+    var referenceUnavailable: Bool {
+        guard configuration.matching == .reference, let source = configuration.sources.first(where: { $0.id == configuration.referenceSourceID }) ?? configuration.sources.first else { return false }
+        return (sourceAvailability[source.id] ?? source.availability ?? .ready) != .ready
+    }
+    private func rememberPosition() {
+        if let dataset = configuration.selectedDatasetID, let key = configuration.currentKey { configuration.datasetPositions?[dataset] = key }
+    }
+
+    func applyCollection(_ collection: DatasetCollection) {
+        guard !collection.selectedMethods.isEmpty, collection.selectedMethods.count <= 6,
+              Set(collection.methods.map(\.id)).count == collection.methods.count else {
+            isScanning = false; errorMessage = L10n.string("dataset.collection.select_methods"); return
+        }
+        discoveryTask?.cancel(); discoveryTask = nil; discoveryRevision = UUID()
+        rememberPosition()
+        let previous = configuration.collection
+        let sharedMethods = Set(previous?.methods.map(\.id) ?? []).intersection(collection.methods.map(\.id))
+        let same = previous?.organization == collection.organization
+            && (previous?.rootPath == collection.rootPath || !sharedMethods.isEmpty)
+        if previous?.rootPath != collection.rootPath { indexCache.removeAll(); indexRevision = UUID() }
+        if !same {
+            configuration.currentKey = nil; configuration.selectedDatasetID = nil
+            configuration.datasetPositions = [:]; configuration.matching = .union; configuration.commonDatasetsOnly = false
+            indexCache.removeAll(); indexRevision = UUID()
+        }
+        configuration.collection = collection
+        configuration.serial = false
+        configuration.datasetPositions = configuration.datasetPositions ?? [:]
+        rebuildSources()
+        importDraft = nil
+        scanCurrent()
+    }
+
+    private func rebuildSources() {
+        guard let collection = configuration.collection else { return }
+        let visible = collection.visibleDatasets(commonOnly: configuration.commonDatasetsOnly ?? false)
+        let old = configuration.selectedDatasetID
+        let next = visible.first(where: { $0.id == old })?.id ?? visible.first?.id
+        if old != next {
+            configuration.currentKey = next.flatMap { configuration.datasetPositions?[$0] }
+            if old != nil { transitionNotice = L10n.string(next == nil ? "dataset.collection.no_matching_datasets" : "dataset.collection.changed_selection") }
+        }
+        configuration.selectedDatasetID = next
+        configuration.sources = collection.sources(for: next)
+        if !configuration.sources.contains(where: { $0.id == configuration.referenceSourceID }) {
+            configuration.referenceSourceID = configuration.sources.first?.id
+        }
+    }
+
+    func selectDataset(_ id: String) {
+        guard !isDiscoveringCollection, id != configuration.selectedDatasetID,
+              configuration.collection?.visibleDatasets(commonOnly: configuration.commonDatasetsOnly ?? false).contains(where: { $0.id == id }) == true else { return }
+        rememberPosition()
+        configuration.selectedDatasetID = id
+        configuration.currentKey = configuration.datasetPositions?[id]
+        search = ""; transitionNotice = nil
+        rebuildSources(); scanCurrent()
+    }
+    var isDiscoveringCollection: Bool { isScanning && samples.isEmpty && discoveryTask != nil }
+
+    func setCommonDatasetsOnly(_ common: Bool) {
+        rememberPosition(); configuration.commonDatasetsOnly = common
+        rebuildSources(); scanCurrent()
+    }
+    func setMethodEnabled(_ id: UUID, enabled: Bool) {
+        guard var collection = configuration.collection,
+              let index = collection.methods.firstIndex(where: { $0.id == id }) else { return }
+        if enabled && collection.selectedMethods.count >= 6 || !enabled && collection.selectedMethods.count <= 1 { return }
+        collection.methods[index].enabled = enabled
+        applyCollection(collection)
+    }
+    func reindexCurrent() { scanCurrent() }
+
+    func mapCurrentFolder(_ methodID: UUID) {
+        guard var collection = configuration.collection, let group = collection.datasets.firstIndex(where: { $0.id == configuration.selectedDatasetID }) else { return }
+        let panel = NSOpenPanel(); panel.canChooseFiles = false; panel.canChooseDirectories = true
+        panel.message = L10n.string("dataset.collection.map_folder")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        collection.datasets[group].overrides[methodID] = url.path
+        applyCollection(collection)
+    }
+
+    func missingReason(for source: DatasetSource, sample: String? = nil) -> String {
+        switch sourceAvailability[source.id] ?? source.availability ?? .ready {
+        case .offline: return L10n.string("dataset.offline")
+        case .missingDataset:
+            guard let name = selectedDatasetName else { return L10n.string("dataset.collection.no_matching_datasets") }
+            return L10n.string("dataset.collection.missing_dataset", name)
+        case .ready:
+            if referenceUnavailable { return L10n.string("dataset.collection.reference_unavailable") }
+            return sample.map { L10n.string("dataset.missing", $0) } ?? L10n.string("dataset.no_samples")
         }
     }
 
@@ -191,6 +368,8 @@ final class DatasetBrowser {
         scanTask?.cancel()
         scanRevision = UUID()
         indexRevision = UUID()
+        discoveryTask?.cancel(); discoveryTask = nil; discoveryRevision = UUID()
+        indexCache.removeAll(); sourceAvailability = [:]; importDraft = nil; datasetSearch = ""; transitionNotice = nil
         configuration = DatasetConfiguration()
         samples = []; counts = [:]; issues = []; position = 0; search = ""; isScanning = false
         onSelection?()

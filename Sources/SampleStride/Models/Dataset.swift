@@ -6,6 +6,7 @@ struct DatasetSource: Codable, Identifiable, Equatable, Sendable {
     var path: String
     /// An explicit ordered file list, relative to path; nil means scan the directory.
     var files: [String]?
+    var availability: DatasetSourceAvailability?
 }
 
 enum DatasetMatchMode: String, Codable, CaseIterable, Identifiable, Sendable {
@@ -24,6 +25,11 @@ struct DatasetConfiguration: Codable, Equatable, Sendable {
     var currentKey: String?
     var interval = 1.0
     var viewports: [ViewportState]?
+    var collection: DatasetCollection?
+    var selectedDatasetID: String?
+    var commonDatasetsOnly: Bool?
+    var referenceSourceID: UUID?
+    var datasetPositions: [String: String]?
 }
 
 struct DatasetSample: Identifiable, Equatable, Sendable {
@@ -36,6 +42,7 @@ struct DatasetScanResult: Sendable {
     var samples: [DatasetSample]
     var counts: [UUID: Int]
     var issues: [String]
+    var availability: [UUID: DatasetSourceAvailability] = [:]
 }
 
 enum DatasetError: LocalizedError {
@@ -63,8 +70,15 @@ enum DatasetScanner {
         var indices: [UUID: [String: String]] = [:]
         var orders: [UUID: [String]] = [:]
         var issues: [String] = []
+        var availability: [UUID: DatasetSourceAvailability] = [:]
         for source in config.sources {
             try Task.checkCancellation()
+            availability[source.id] = source.availability ?? .ready
+            if source.availability == .missingDataset || source.availability == .offline {
+                indices[source.id] = [:]; orders[source.id] = []
+                if source.availability == .offline { issues.append("\(source.name): \(L10n.string("dataset.offline"))") }
+                continue
+            }
             let root = URL(fileURLWithPath: source.path, isDirectory: true).resolvingSymlinksInPath()
             var names: [String] = []
             if let files = source.files {
@@ -76,18 +90,22 @@ enum DatasetScanner {
                 var isDirectory: ObjCBool = false
                 guard manager.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue else {
                     issues.append("\(source.name): \(L10n.string("dataset.offline"))")
+                    availability[source.id] = .offline
                     indices[source.id] = [:]
                     orders[source.id] = []
                     continue
                 }
                 guard let enumerator = manager.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey], options: options, errorHandler: { url, error in
                     issues.append("\(url.lastPathComponent): \(error.localizedDescription)")
+                    if url.standardizedFileURL == root.standardizedFileURL { availability[source.id] = .offline }
                     return true
-                }) else { continue }
+                }) else { availability[source.id] = .offline; continue }
                 for case let file as URL in enumerator {
                     try Task.checkCancellation()
                     guard extensions.contains(file.pathExtension.lowercased()) else { continue }
-                    let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                    let values: URLResourceValues
+                    do { values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]) }
+                    catch { issues.append("\(source.name)/\(file.lastPathComponent): \(error.localizedDescription)"); continue }
                     guard values.isRegularFile == true, values.isSymbolicLink != true else { continue }
                     let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
                     let path = file.resolvingSymlinksInPath().path
@@ -123,14 +141,16 @@ enum DatasetScanner {
                     DatasetSample(id: "\(source.id.uuidString)/\(key)", name: "\(source.name)/\(key)", paths: [source.id: indices[source.id]![key]!])
                 }
             }
-            return DatasetScanResult(samples: samples, counts: counts, issues: issues)
+            return DatasetScanResult(samples: samples, counts: counts, issues: issues, availability: availability)
         }
-        guard let reference = config.sources.first else { return DatasetScanResult(samples: [], counts: counts, issues: issues) }
+        guard let reference = config.sources.first(where: { $0.id == config.referenceSourceID }) ?? config.sources.first else { return DatasetScanResult(samples: [], counts: counts, issues: issues, availability: availability) }
         var keys = Set(orders[reference.id] ?? [])
         switch config.matching {
         case .reference: break
         case .intersection:
-            for source in config.sources.dropFirst() { keys.formIntersection(indices[source.id]?.keys.map { $0 } ?? []) }
+            let participating = config.collection == nil ? config.sources : config.sources.filter { availability[$0.id] == .ready }
+            if config.collection != nil { keys = Set(participating.first.flatMap { orders[$0.id] } ?? []) }
+            for source in participating { keys.formIntersection(indices[source.id]?.keys.map { $0 } ?? []) }
         case .union:
             for source in config.sources.dropFirst() { keys.formUnion(indices[source.id]?.keys.map { $0 } ?? []) }
         }
@@ -143,7 +163,7 @@ enum DatasetScanner {
                 indices[source.id]?[key].map { (source.id, $0) }
             }))
         }
-        return DatasetScanResult(samples: samples, counts: counts, issues: issues)
+        return DatasetScanResult(samples: samples, counts: counts, issues: issues, availability: availability)
     }
 
     /// UTF-8 TXT (one path per line) or CSV (one path column, optional path/file/filename header).

@@ -116,6 +116,9 @@ struct ImagePaneView: View {
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: 260)
+                if store.dataset.isActive {
+                    Button(L10n.string("dataset.refresh"), action: store.dataset.rescan)
+                }
                 if !store.dataset.isActive {
                     Button(L10n.string("pane.load_image"), systemImage: "plus") {
                         store.openImages(replacing: pane.id)

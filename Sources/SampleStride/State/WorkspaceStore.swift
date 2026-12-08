@@ -1945,7 +1945,11 @@ extension WorkspaceStore {
                 displayedSampleName = nil
                 displayedDatasetPaneCount = dataset.configuration.serial ? 1 : sources.count
                 clearDatasetPanes(viewports: viewports, preserve: preserveViewport)
-                for pane in visiblePanes { pane.loadState = .missing(L10n.string("dataset.no_samples")) }
+                layout = ComparisonLayout.bestFit(forPaneCount: sources.count)
+                for (slot, source) in sources.enumerated() {
+                    panes[slot].sourceName = source.name
+                    panes[slot].loadState = .missing(dataset.missingReason(for: source))
+                }
             }
             statusMessage = L10n.string(dataset.isScanning ? "dataset.scanning" : "dataset.no_samples")
             return
@@ -1982,7 +1986,7 @@ extension WorkspaceStore {
             self.layout = ComparisonLayout.bestFit(forPaneCount: displaying.count)
             for (slot, source) in displaying.enumerated() {
                 self.panes[slot].sourceName = source.name
-                self.panes[slot].loadState = .missing(L10n.string("dataset.missing", sample.name))
+                self.panes[slot].loadState = .missing(self.dataset.missingReason(for: source, sample: sample.name))
             }
             for result in results {
                 let pane = self.panes[result.slot]
@@ -1992,7 +1996,7 @@ extension WorkspaceStore {
                     pane.loadState = .ready
                 } else { pane.loadState = .failed(result.error ?? L10n.string("dataset.offline")) }
             }
-            self.displayedSampleName = sample.name
+            self.displayedSampleName = self.dataset.selectedDatasetName.map { "\($0) / \(sample.name)" } ?? sample.name
             self.isDatasetLoading = false
             self.loadOpticsForActivePane()
             self.applyAdjustmentsToLoadedPanes()
