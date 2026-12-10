@@ -55,6 +55,12 @@ struct ComparisonGridView: View {
                     .font(.callout).padding(10).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8)).padding(8)
                 }
             }
+            .overlay {
+                if store.dataset.isActive && store.dataset.activeSources.isEmpty {
+                    Text(L10n.string("dataset.source.all_hidden"))
+                        .foregroundStyle(.secondary).padding()
+                }
+            }
             .onAppear { store.updateComparisonCanvasSize(proxy.size) }
             .onChange(of: proxy.size) { _, size in store.updateComparisonCanvasSize(size) }
         }

@@ -25,7 +25,8 @@ Use **中 / EN** at the right of the toolbar, or **Language / 语言** in the me
 Use **Datasets** in the toolbar or menu:
 
 - **Single folder:** browse one directory sequentially.
-- **Scan folders:** choose a root, confirm its folder organization, preview dataset coverage, and select up to six methods.
+- **Discover source folders:** open a parent directory; its immediate subdirectories become naturally ordered sources.
+- **Browse folders in sidebar:** open the embedded folder tree and add/remove any folders as comparison items.
 - **Compare folders:** choose up to six result directories.
 - **Open image list:** load an ordered UTF-8 TXT or one-column CSV. Relative paths resolve against the list file. CSV may have a `path`, `file`, or `filename` header; quote paths containing commas.
 
@@ -42,21 +43,17 @@ The sidebar supports source ordering/removal, adding folders, relocating disconn
 
 The bottom bar provides previous/next, sample number, a position slider, and automatic playback. Playback follows the most recent navigation direction and stops at the end. Use **⌘[ / ⌘]** to navigate and **Esc** to pause. The interval is in seconds (0.1–60). **⌥⌘O** opens automatic source discovery.
 
-### Collections organized by method or dataset
+### Embedded manual folder browser
 
-**Scan folders** now opens a preview with three explicit folder layouts:
+Automatic discovery uses the original behavior: the chosen parent's immediate subfolders become sources, with no dataset/variant classification dialog.
 
-- **Single dataset / Methods**: `root/Method/image.png` (the original source-folder layout).
-- **Datasets / Methods**: `root/Dataset/Method/image.png`.
-- **Methods / Datasets**: `root/Method/Dataset/image.png`.
+For irregular layouts, click the folder-tree button beside the sidebar heading, or choose **Browse folders in sidebar**. The browser stays inside the main sidebar. Type a root path and press Return (for example `/Volumes/LLIE-Result`), or use the folder button to choose one. Expand folders level by level and use **+** beside any image directory to add it to **Current comparison**. Use **−** beside a directory or comparison item to remove it. Up to six folders can be compared, including multiple versions of the same method.
 
-Choose the common root above all methods/datasets. Discovery reads directory names only; it does not decode images or index every dataset up front. The coverage table shows present, absent and unavailable folders. Select one to six methods, include the desired datasets and click **Start comparing**. More methods can be discovered without silently selecting the first six.
+Only the expanded level is listed, asynchronously; image indexing starts when a folder is added. There are no assumptions about dataset names, methods, weights or directory depth. Names display relative paths beneath the chosen root, so same-named leaf folders can be distinguished. Changing the browsing root keeps the current comparison items. Removing the final item retains the tree so you can continue selecting folders.
 
-The sidebar lists datasets with method coverage counts, an optional **Only datasets shared by selected methods** filter, method checkboxes/order, and samples scoped to the selected dataset. Method slots remain fixed: a missing dataset, a missing image, and an unavailable folder have distinct placeholders. Sample navigation/playback stays within the current dataset; changing datasets clears magnifier selections and remembers each dataset's last sample.
+New empty manual comparisons default to all sample names and extension-free matching, supporting PNG results alongside JPG/BMP originals; existing comparison settings are retained when adding items. Expand **Image matching and browsing** to change matching, recursion or extension handling. Adding, removing or reordering manual items retains decoded image caches; explicit **Rescan** invalidates them. Workspaces with comparison items save the root and selected folders. All source browsing is read-only.
 
-Collections default to the union of images. Expand **Matching and browsing settings** to choose a reference method or common images. Common-image matching uses only methods with accessible folders for that dataset. An unavailable reference does not silently change to another method; the sidebar offers an entry to choose one explicitly.
-
-Names match exactly. In **Manage…**, use a coverage cell to map a differently named folder and uncheck duplicate/unwanted datasets. Root relocation preserves method identities, comparison order, matching preferences and sample progress when names correspond. Selections and mappings are saved in the workspace. Dataset indices are cached for 30 seconds (up to 12); **Rescan** rediscovers folders and invalidates caches immediately. No source files or sidecar files are written.
+In both automatic and manual comparisons, the checkbox before each item temporarily hides or shows it; the separate **−** button removes it. Up to six items can be visible at once; hidden items stay in the list. Edit the name field to set a display alias for the image caption and SVG export (clear it to restore the directory name). This changes no files or folder names. Visibility and aliases are saved with the workspace. Renaming only updates captions; hiding preserves the decoded image cache.
 
 ## NFS and remote folders
 

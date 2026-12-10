@@ -199,6 +199,7 @@ final class WorkspaceStore {
     private var datasetCacheResetTask: Task<Void, Never>?
     private var datasetIndexRevision: UUID?
     private var displayedDatasetPaneCount: Int?
+    private var displayedDatasetSourceIDs: [UUID] = []
     private(set) var isDatasetLoading = false
     private(set) var displayedSampleName: String?
     private var histogramTask: Task<Void, Never>?
@@ -242,7 +243,10 @@ final class WorkspaceStore {
         adjustments = initial
         installBypassKeyMonitor()
         dataset.onSelection = { [weak self] in self?.loadDatasetSample() }
-        dataset.onConfiguration = { [weak self] in self?.scheduleWorkspaceSnapshotSave() }
+        dataset.onConfiguration = { [weak self] in
+            self?.refreshDatasetTitles()
+            self?.scheduleWorkspaceSnapshotSave()
+        }
         dataset.canAdvance = { [weak self] in
             guard let self else { return false }
             return !self.isDatasetLoading && !self.visiblePanes.contains { $0.loadState == .loading }
@@ -271,7 +275,7 @@ final class WorkspaceStore {
     }
 
     var visiblePanes: [ImagePaneState] {
-        let count = dataset.isActive ? (displayedDatasetPaneCount ?? (dataset.configuration.serial ? 1 : dataset.configuration.sources.count)) : layout.paneCount
+        let count = dataset.isActive ? (displayedDatasetPaneCount ?? (dataset.configuration.serial ? min(1, dataset.activeSources.count) : dataset.activeSources.count)) : layout.paneCount
         return Array(panes.prefix(count))
     }
 
@@ -1928,30 +1932,31 @@ extension WorkspaceStore {
             }
         }
         persistOpticsForActivePane()
-        let viewports = dataset.configuration.viewports ?? panes.map(\.viewport)
+        var viewports = dataset.configuration.viewports ?? panes.map(\.viewport)
         let preserveViewport = dataset.configuration.preserveViewport
         guard dataset.isActive else {
             isDatasetLoading = false
             displayedSampleName = nil
             displayedDatasetPaneCount = nil
+            displayedDatasetSourceIDs = []
             clearDatasetPanes(viewports: viewports, preserve: preserveViewport)
             scheduleWorkspaceSnapshotSave()
             return
         }
-        let sources = dataset.configuration.sources
+        let sources = dataset.activeSources
+        reconcileDatasetSources(sources)
+        viewports = dataset.configuration.viewports ?? panes.map(\.viewport)
         guard let sample = dataset.current else {
-            isDatasetLoading = dataset.isScanning
+            isDatasetLoading = dataset.isScanning && !sources.isEmpty
             if !dataset.isScanning {
                 displayedSampleName = nil
-                displayedDatasetPaneCount = dataset.configuration.serial ? 1 : sources.count
+                displayedDatasetPaneCount = dataset.configuration.serial ? min(1, sources.count) : sources.count
+                displayedDatasetSourceIDs = Array(sources.prefix(displayedDatasetPaneCount ?? 0)).map(\.id)
                 clearDatasetPanes(viewports: viewports, preserve: preserveViewport)
-                layout = ComparisonLayout.bestFit(forPaneCount: sources.count)
-                for (slot, source) in sources.enumerated() {
-                    panes[slot].sourceName = source.name
-                    panes[slot].loadState = .missing(dataset.missingReason(for: source))
-                }
+                refreshDatasetTitles()
+                for pane in visiblePanes { pane.loadState = .missing(L10n.string("dataset.no_samples")) }
             }
-            statusMessage = L10n.string(dataset.isScanning ? "dataset.scanning" : "dataset.no_samples")
+            statusMessage = L10n.string(sources.isEmpty ? "dataset.source.all_hidden" : (dataset.isScanning ? "dataset.scanning" : "dataset.no_samples"))
             return
         }
         let displaying = dataset.configuration.serial ? sources.filter { sample.paths[$0.id] != nil } : sources
@@ -1983,10 +1988,11 @@ extension WorkspaceStore {
             self.dataset.configuration.viewports = nil
             self.clearDatasetPanes(viewports: viewports, preserve: preserveViewport)
             self.displayedDatasetPaneCount = displaying.count
+            self.displayedDatasetSourceIDs = displaying.map(\.id)
             self.layout = ComparisonLayout.bestFit(forPaneCount: displaying.count)
             for (slot, source) in displaying.enumerated() {
-                self.panes[slot].sourceName = source.name
-                self.panes[slot].loadState = .missing(self.dataset.missingReason(for: source, sample: sample.name))
+                self.panes[slot].sourceName = self.dataset.configuration.sources.first(where: { $0.id == source.id })?.displayName ?? source.displayName
+                self.panes[slot].loadState = .missing(L10n.string("dataset.missing", sample.name))
             }
             for result in results {
                 let pane = self.panes[result.slot]
@@ -1996,7 +2002,7 @@ extension WorkspaceStore {
                     pane.loadState = .ready
                 } else { pane.loadState = .failed(result.error ?? L10n.string("dataset.offline")) }
             }
-            self.displayedSampleName = self.dataset.selectedDatasetName.map { "\($0) / \(sample.name)" } ?? sample.name
+            self.displayedSampleName = sample.name
             self.isDatasetLoading = false
             self.loadOpticsForActivePane()
             self.applyAdjustmentsToLoadedPanes()
@@ -2004,6 +2010,40 @@ extension WorkspaceStore {
             self.scheduleWorkspaceSnapshotSave()
             self.prefetchDatasetNeighbors()
         }
+    }
+
+    private func refreshDatasetTitles() {
+        for (slot, id) in displayedDatasetSourceIDs.enumerated() where panes.indices.contains(slot) {
+            if let source = dataset.configuration.sources.first(where: { $0.id == id }), panes[slot].sourceName != source.displayName {
+                panes[slot].sourceName = source.displayName
+            }
+        }
+    }
+
+    /// Remove hidden items immediately, retaining decoded images for the remaining sources.
+    private func reconcileDatasetSources(_ sources: [DatasetSource]) {
+        let ids = dataset.configuration.serial
+            ? displayedDatasetSourceIDs.filter { id in sources.contains { $0.id == id } }
+            : sources.map(\.id)
+        guard ids != displayedDatasetSourceIDs else { return }
+        let saved = Dictionary(uniqueKeysWithValues: displayedDatasetSourceIDs.enumerated().map { slot, id in
+            let pane = panes[slot]
+            return (id, (pane.loadedImage, pane.renderedCGImage ?? pane.loadedImage?.cgImage, pane.viewport, pane.loadState))
+        })
+        let viewports = panes.map(\.viewport)
+        clearDatasetPanes(viewports: viewports, preserve: dataset.configuration.preserveViewport)
+        displayedDatasetSourceIDs = ids
+        displayedDatasetPaneCount = ids.count
+        layout = ComparisonLayout.bestFit(forPaneCount: ids.count)
+        for (slot, id) in ids.enumerated() {
+            if let value = saved[id] {
+                panes[slot].loadedImage = value.0
+                panes[slot].renderedCGImage = value.1
+                panes[slot].viewport = value.2
+                panes[slot].loadState = value.3
+            }
+        }
+        refreshDatasetTitles()
     }
 
     private func clearDatasetPanes(viewports: [ViewportState], preserve: Bool) {
@@ -2028,7 +2068,7 @@ extension WorkspaceStore {
     private func prefetchDatasetNeighbors() {
         let position = dataset.position
         let samples = dataset.samples
-        let sources = dataset.configuration.sources
+        let sources = dataset.activeSources
         let urls = [position + 1, position - 1].filter { samples.indices.contains($0) }.flatMap { index in
             sources.compactMap { source in samples[index].paths[source.id].map { URL(fileURLWithPath: $0) } }
         }

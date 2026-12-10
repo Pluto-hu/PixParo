@@ -17,13 +17,8 @@ final class DatasetBrowser {
     var search = ""
     var showSidebar = true
     var errorMessage: String?
-    var importDraft: DatasetImportDraft?
-    var datasetSearch = ""
-    var transitionNotice: String?
-    private(set) var sourceAvailability: [UUID: DatasetSourceAvailability] = [:]
-    @ObservationIgnored private var discoveryTask: Task<Void, Never>?
-    @ObservationIgnored private var discoveryRevision = UUID()
-    @ObservationIgnored private var indexCache: [Data: (DatasetScanResult, Date)] = [:]
+    let folderTree = FolderTreeBrowser()
+    var showsFolderTree = false
     @ObservationIgnored var canAdvance: (@MainActor () -> Bool)?
     @ObservationIgnored var onConfiguration: (@MainActor () -> Void)?
     @ObservationIgnored private var direction = 1
@@ -32,25 +27,63 @@ final class DatasetBrowser {
     @ObservationIgnored private var playbackTask: Task<Void, Never>?
     @ObservationIgnored private var scanRevision = UUID()
 
+    var activeSources: [DatasetSource] { configuration.activeSources }
     var isActive: Bool { !configuration.sources.isEmpty }
+    var usesFolderBrowser: Bool { showsFolderTree || configuration.folderBrowserRoot != nil }
     var current: DatasetSample? { samples.indices.contains(position) ? samples[position] : nil }
     var filteredSamples: [DatasetSample] {
         search.isEmpty ? samples : samples.filter { $0.name.localizedStandardContains(search) }
     }
 
-    func openSequential() { chooseDirectories(auto: false, sequential: true) }
-    func openAutomatic() {
+    func showFolderBrowser() { showsFolderTree = true; showSidebar = true }
+
+    func chooseFolderBrowserRoot() {
         let panel = NSOpenPanel()
-        panel.canChooseFiles = false; panel.canChooseDirectories = true
-        panel.message = L10n.string("dataset.collection.choose_root")
+        panel.canChooseDirectories = true; panel.canChooseFiles = false
+        panel.message = L10n.string("dataset.tree.choose_root")
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        importDraft = DatasetImportDraft(rootPath: url.path)
+        setFolderBrowserRoot(url.path)
     }
 
-    func manageCollection() {
-        guard let collection = configuration.collection else { return }
-        importDraft = DatasetImportDraft(rootPath: collection.rootPath, previous: collection)
+    func setFolderBrowserRoot(_ path: String) {
+        let expanded = (path.trimmingCharacters(in: .whitespacesAndNewlines) as NSString).expandingTildeInPath
+        guard expanded.hasPrefix("/") else { errorMessage = L10n.string("dataset.tree.absolute_path"); return }
+        let url = URL(fileURLWithPath: expanded, isDirectory: true).standardizedFileURL
+        configuration.folderBrowserRoot = url.path
+        folderTree.open(url); showFolderBrowser()
     }
+
+    func source(forFolder url: URL) -> DatasetSource? {
+        let path = url.standardizedFileURL.path
+        return configuration.sources.first { $0.files == nil && URL(fileURLWithPath: $0.path).standardizedFileURL.path == path }
+    }
+
+    func toggleComparisonFolder(_ url: URL) {
+        if let existing = source(forFolder: url) { remove(existing); return }
+        addComparisonFolder(url)
+    }
+
+    func addComparisonFolder(_ url: URL) {
+        guard source(forFolder: url) == nil else { return }
+        guard activeSources.count < 6 else { errorMessage = L10n.string("dataset.max_sources"); return }
+        let normalized = url.standardizedFileURL
+        let root = folderTree.root?.url.path
+        let prefix = root.map { $0.hasSuffix("/") ? $0 : $0 + "/" }
+        let name: String
+        if let prefix, normalized.path.hasPrefix(prefix) { name = String(normalized.path.dropFirst(prefix.count)) }
+        else { name = normalized.lastPathComponent }
+        if configuration.sources.isEmpty {
+            // Manual browsing often compares PNG results with JPG/BMP originals.
+            configuration.matching = .union; configuration.ignoreExtension = true
+        }
+        configuration.serial = false
+        configuration.sources.append(DatasetSource(name: name, path: normalized.path))
+        showSidebar = true
+        rescan(invalidateImages: false)
+    }
+
+    func openSequential() { chooseDirectories(auto: false, sequential: true) }
+    func openAutomatic() { chooseDirectories(auto: true, sequential: false) }
     func openManual() { chooseDirectories(auto: false, sequential: false) }
 
     private func chooseDirectories(auto: Bool, sequential: Bool) {
@@ -88,7 +121,6 @@ final class DatasetBrowser {
     }
 
     func addSources() {
-        if configuration.collection != nil { manageCollection(); return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -96,15 +128,12 @@ final class DatasetBrowser {
         guard panel.runModal() == .OK else { return }
         let known = Set(configuration.sources.map(\.path))
         let urls = panel.urls.filter { !known.contains($0.path) }
-        guard configuration.sources.count + urls.count <= 6 else { errorMessage = L10n.string("dataset.max_sources"); return }
+        guard activeSources.count + urls.count <= 6 else { errorMessage = L10n.string("dataset.max_sources"); return }
         configuration.sources += urls.map { DatasetSource(name: $0.lastPathComponent, path: $0.path) }
         rescan()
     }
 
     func relocate(_ source: DatasetSource) {
-        if configuration.collection != nil {
-            mapCurrentFolder(source.id); return
-        }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -114,216 +143,78 @@ final class DatasetBrowser {
         rescan()
     }
 
+    func setVisible(_ source: DatasetSource, _ visible: Bool) {
+        guard let index = configuration.sources.firstIndex(where: { $0.id == source.id }),
+              configuration.sources[index].isVisible != visible else { return }
+        guard !visible || activeSources.count < 6 else { errorMessage = L10n.string("dataset.max_sources"); return }
+        configuration.sources[index].isEnabled = visible
+        rescan(invalidateImages: false)
+    }
+
+    func setAlias(_ source: DatasetSource, _ alias: String) {
+        guard let index = configuration.sources.firstIndex(where: { $0.id == source.id }) else { return }
+        configuration.sources[index].alias = alias.isEmpty ? nil : alias
+    }
+
     func remove(_ source: DatasetSource) {
-        if configuration.collection != nil { setMethodEnabled(source.id, enabled: false); return }
         configuration.sources.removeAll { $0.id == source.id }
-        if !isActive { close() } else { rescan() }
+        if !isActive { close() } else { rescan(invalidateImages: false) }
     }
 
     func move(_ source: DatasetSource, offset: Int) {
-        if var collection = configuration.collection,
-           let from = collection.methods.firstIndex(where: { $0.id == source.id }) {
-            let to = from + offset
-            guard collection.methods.indices.contains(to) else { return }
-            collection.methods.swapAt(from, to)
-            applyCollection(collection); return
-        }
         guard let from = configuration.sources.firstIndex(where: { $0.id == source.id }) else { return }
         let to = from + offset
         guard configuration.sources.indices.contains(to) else { return }
         configuration.sources.swapAt(from, to)
-        rescan()
+        rescan(invalidateImages: false)
     }
 
     func restore(_ config: DatasetConfiguration) {
-        guard config.sources.count <= 6, Set(config.sources.map(\.id)).count == config.sources.count else {
+        guard config.activeSources.count <= 6, Set(config.sources.map(\.id)).count == config.sources.count else {
             errorMessage = L10n.string("dataset.invalid_workspace"); return
         }
         configuration = config
+        folderTree.restore(config.folderBrowserRoot)
+        showsFolderTree = config.folderBrowserRoot != nil
         configuration.viewports = config.viewports ?? Array(repeating: ViewportState(), count: 6)
         configuration.interval = min(max(config.interval.isFinite ? config.interval : 1, 0.1), 60)
-        search = ""; datasetSearch = ""; transitionNotice = nil
+        search = ""
         showSidebar = true
-        indexCache.removeAll()
         rescan()
     }
 
-    func rescan() {
-        discoveryTask?.cancel(); discoveryTask = nil
-        discoveryRevision = UUID()
-        indexRevision = UUID()
-        indexCache.removeAll()
-        guard let collection = configuration.collection else { scanCurrent(); return }
-        stop(); scanTask?.cancel(); scanRevision = UUID()
-        isScanning = true; samples = []; sourceAvailability = [:]
-        onSelection?()
-        let revision = discoveryRevision
-        discoveryTask = Task { [weak self] in
-            let worker = Task.detached(priority: .userInitiated) {
-                try DatasetCollectionScanner.discover(rootPath: collection.rootPath, organization: collection.organization, previous: collection)
-            }
-            do {
-                let result = try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
-                guard let self, !Task.isCancelled, self.discoveryRevision == revision else { return }
-                self.applyCollection(result)
-            } catch {
-                guard let self, !Task.isCancelled, self.discoveryRevision == revision else { return }
-                self.isScanning = false; self.errorMessage = error.localizedDescription; self.onSelection?()
-            }
-        }
-    }
+    func rescan() { rescan(invalidateImages: true) }
 
-    private struct IndexRequest: Codable {
-        let sources: [DatasetSource]
-        let matching: DatasetMatchMode
-        let recursive: Bool
-        let ignoreExtension: Bool
-        let reference: UUID?
-        let dataset: String?
-    }
-    private func cacheKey(_ config: DatasetConfiguration) -> Data? {
-        guard config.collection != nil else { return nil }
-        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
-        return try? encoder.encode(IndexRequest(sources: config.sources, matching: config.matching, recursive: config.recursive,
-            ignoreExtension: config.ignoreExtension, reference: config.referenceSourceID, dataset: config.selectedDatasetID))
-    }
-
-    private func scanCurrent() {
-        stop(); scanTask?.cancel()
+    private func rescan(invalidateImages: Bool) {
+        stop()
+        scanTask?.cancel()
         scanRevision = UUID()
-        let revision = scanRevision, config = configuration
-        isScanning = true; samples = []; counts = [:]; sourceAvailability = [:]
-        issues = config.collection?.issues ?? []
-        onSelection?()
-        let key = cacheKey(config)
-        if let key, let (result, date) = indexCache[key], Date().timeIntervalSince(date) < 30 {
-            finishScan(result, config: config); return
-        }
+        if invalidateImages { indexRevision = UUID() }
+        let revision = scanRevision
+        let config = configuration
+        isScanning = true
+        samples = []
+        counts = [:]
+        issues = []
+        onSelection?() // Immediately invalidate the previous sample and its pending renders.
         scanTask = Task { [weak self] in
             let worker = Task.detached(priority: .userInitiated) { try DatasetScanner.scan(config) }
             do {
                 let result = try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
                 guard let self, !Task.isCancelled, self.scanRevision == revision else { return }
-                if let key {
-                    if self.indexCache.count >= 12, let oldest = self.indexCache.min(by: { $0.value.1 < $1.value.1 })?.key { self.indexCache.removeValue(forKey: oldest) }
-                    self.indexCache[key] = (result, Date())
-                }
-                self.finishScan(result, config: config)
+                self.samples = result.samples
+                self.counts = result.counts
+                self.issues = result.issues
+                self.position = config.currentKey.flatMap { key in result.samples.firstIndex(where: { $0.id == key }) } ?? 0
+                if !self.activeSources.isEmpty { self.configuration.currentKey = self.current?.id }
+                self.isScanning = false
+                self.onSelection?()
             } catch {
                 guard let self, !Task.isCancelled, self.scanRevision == revision else { return }
                 self.isScanning = false
                 self.errorMessage = error.localizedDescription
                 self.onSelection?()
             }
-        }
-    }
-
-    private func finishScan(_ result: DatasetScanResult, config: DatasetConfiguration) {
-        samples = result.samples; counts = result.counts; sourceAvailability = result.availability
-        issues = (config.collection?.issues ?? []) + result.issues
-        position = config.currentKey.flatMap { key in result.samples.firstIndex(where: { $0.id == key }) } ?? 0
-        configuration.currentKey = current?.id
-        isScanning = false
-        onSelection?()
-    }
-
-    var visibleDatasets: [DatasetGroup] {
-        configuration.collection?.visibleDatasets(commonOnly: configuration.commonDatasetsOnly ?? false).filter {
-            datasetSearch.isEmpty || $0.name.localizedStandardContains(datasetSearch)
-        } ?? []
-    }
-    var selectedDatasetName: String? { configuration.collection?.datasets.first { $0.id == configuration.selectedDatasetID }?.name }
-    var referenceUnavailable: Bool {
-        guard configuration.matching == .reference, let source = configuration.sources.first(where: { $0.id == configuration.referenceSourceID }) ?? configuration.sources.first else { return false }
-        return (sourceAvailability[source.id] ?? source.availability ?? .ready) != .ready
-    }
-    private func rememberPosition() {
-        if let dataset = configuration.selectedDatasetID, let key = configuration.currentKey { configuration.datasetPositions?[dataset] = key }
-    }
-
-    func applyCollection(_ collection: DatasetCollection) {
-        guard !collection.selectedMethods.isEmpty, collection.selectedMethods.count <= 6,
-              Set(collection.methods.map(\.id)).count == collection.methods.count else {
-            isScanning = false; errorMessage = L10n.string("dataset.collection.select_methods"); return
-        }
-        discoveryTask?.cancel(); discoveryTask = nil; discoveryRevision = UUID()
-        rememberPosition()
-        let previous = configuration.collection
-        let sharedMethods = Set(previous?.methods.map(\.id) ?? []).intersection(collection.methods.map(\.id))
-        let same = previous?.organization == collection.organization
-            && (previous?.rootPath == collection.rootPath || !sharedMethods.isEmpty)
-        if previous?.rootPath != collection.rootPath { indexCache.removeAll(); indexRevision = UUID() }
-        if !same {
-            configuration.currentKey = nil; configuration.selectedDatasetID = nil
-            configuration.datasetPositions = [:]; configuration.matching = .union; configuration.commonDatasetsOnly = false
-            indexCache.removeAll(); indexRevision = UUID()
-        }
-        configuration.collection = collection
-        configuration.serial = false
-        configuration.datasetPositions = configuration.datasetPositions ?? [:]
-        rebuildSources()
-        importDraft = nil
-        scanCurrent()
-    }
-
-    private func rebuildSources() {
-        guard let collection = configuration.collection else { return }
-        let visible = collection.visibleDatasets(commonOnly: configuration.commonDatasetsOnly ?? false)
-        let old = configuration.selectedDatasetID
-        let next = visible.first(where: { $0.id == old })?.id ?? visible.first?.id
-        if old != next {
-            configuration.currentKey = next.flatMap { configuration.datasetPositions?[$0] }
-            if old != nil { transitionNotice = L10n.string(next == nil ? "dataset.collection.no_matching_datasets" : "dataset.collection.changed_selection") }
-        }
-        configuration.selectedDatasetID = next
-        configuration.sources = collection.sources(for: next)
-        if !configuration.sources.contains(where: { $0.id == configuration.referenceSourceID }) {
-            configuration.referenceSourceID = configuration.sources.first?.id
-        }
-    }
-
-    func selectDataset(_ id: String) {
-        guard !isDiscoveringCollection, id != configuration.selectedDatasetID,
-              configuration.collection?.visibleDatasets(commonOnly: configuration.commonDatasetsOnly ?? false).contains(where: { $0.id == id }) == true else { return }
-        rememberPosition()
-        configuration.selectedDatasetID = id
-        configuration.currentKey = configuration.datasetPositions?[id]
-        search = ""; transitionNotice = nil
-        rebuildSources(); scanCurrent()
-    }
-    var isDiscoveringCollection: Bool { isScanning && samples.isEmpty && discoveryTask != nil }
-
-    func setCommonDatasetsOnly(_ common: Bool) {
-        rememberPosition(); configuration.commonDatasetsOnly = common
-        rebuildSources(); scanCurrent()
-    }
-    func setMethodEnabled(_ id: UUID, enabled: Bool) {
-        guard var collection = configuration.collection,
-              let index = collection.methods.firstIndex(where: { $0.id == id }) else { return }
-        if enabled && collection.selectedMethods.count >= 6 || !enabled && collection.selectedMethods.count <= 1 { return }
-        collection.methods[index].enabled = enabled
-        applyCollection(collection)
-    }
-    func reindexCurrent() { scanCurrent() }
-
-    func mapCurrentFolder(_ methodID: UUID) {
-        guard var collection = configuration.collection, let group = collection.datasets.firstIndex(where: { $0.id == configuration.selectedDatasetID }) else { return }
-        let panel = NSOpenPanel(); panel.canChooseFiles = false; panel.canChooseDirectories = true
-        panel.message = L10n.string("dataset.collection.map_folder")
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        collection.datasets[group].overrides[methodID] = url.path
-        applyCollection(collection)
-    }
-
-    func missingReason(for source: DatasetSource, sample: String? = nil) -> String {
-        switch sourceAvailability[source.id] ?? source.availability ?? .ready {
-        case .offline: return L10n.string("dataset.offline")
-        case .missingDataset:
-            guard let name = selectedDatasetName else { return L10n.string("dataset.collection.no_matching_datasets") }
-            return L10n.string("dataset.collection.missing_dataset", name)
-        case .ready:
-            if referenceUnavailable { return L10n.string("dataset.collection.reference_unavailable") }
-            return sample.map { L10n.string("dataset.missing", $0) } ?? L10n.string("dataset.no_samples")
         }
     }
 
@@ -368,9 +259,8 @@ final class DatasetBrowser {
         scanTask?.cancel()
         scanRevision = UUID()
         indexRevision = UUID()
-        discoveryTask?.cancel(); discoveryTask = nil; discoveryRevision = UUID()
-        indexCache.removeAll(); sourceAvailability = [:]; importDraft = nil; datasetSearch = ""; transitionNotice = nil
-        configuration = DatasetConfiguration()
+        let root = folderTree.root?.url.path
+        configuration = DatasetConfiguration(folderBrowserRoot: root)
         samples = []; counts = [:]; issues = []; position = 0; search = ""; isScanning = false
         onSelection?()
     }
