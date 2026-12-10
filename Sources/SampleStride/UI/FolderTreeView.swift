@@ -65,7 +65,6 @@ private struct FolderTreeNodeView: View {
                     Image(systemName: isAdded ? "minus.circle.fill" : "plus.circle")
                         .foregroundStyle(isAdded ? Color.accentColor : Color.secondary)
                 }.buttonStyle(.borderless)
-                    .disabled(!isAdded && browser.activeSources.count >= 6)
                     .help(L10n.string(isAdded ? "dataset.tree.remove" : "dataset.tree.add"))
                     .accessibilityLabel(L10n.string(isAdded ? "dataset.tree.remove" : "dataset.tree.add") + " " + node.name)
             }
@@ -74,7 +73,6 @@ private struct FolderTreeNodeView: View {
             .help(node.url.path)
             .contextMenu {
                 Button(L10n.string(isAdded ? "dataset.tree.remove" : "dataset.tree.add")) { browser.toggleComparisonFolder(node.url) }
-                    .disabled(!isAdded && browser.activeSources.count >= 6)
                 Button(L10n.string("dataset.tree.refresh"), action: node.reload)
             }
             if node.isExpanded {

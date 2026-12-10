@@ -124,10 +124,10 @@ struct DatasetSidebar: View {
                 Text(L10n.string(browser.usesFolderBrowser ? "dataset.tree.comparisons" : "dataset.sources")).font(.subheadline.weight(.semibold))
                 Spacer()
                 if browser.usesFolderBrowser {
-                    Text("\(browser.activeSources.count)/6").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Text("\(browser.activeSources.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 } else {
                     Button(action: browser.addSources) { Image(systemName: "plus") }
-                        .help(L10n.string("dataset.add_sources")).disabled(browser.activeSources.count >= 6)
+                        .help(L10n.string("dataset.add_sources"))
                 }
             }
             ScrollView {

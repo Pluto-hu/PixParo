@@ -27,7 +27,7 @@ Use **Datasets** in the toolbar or menu:
 - **Single folder:** browse one directory sequentially.
 - **Discover source folders:** open a parent directory; its immediate subdirectories become naturally ordered sources.
 - **Browse folders in sidebar:** open the embedded folder tree and add/remove any folders as comparison items.
-- **Compare folders:** choose up to six result directories.
+- **Compare folders:** choose result directories without a fixed count limit.
 - **Open image list:** load an ordered UTF-8 TXT or one-column CSV. Relative paths resolve against the list file. CSV may have a `path`, `file`, or `filename` header; quote paths containing commas.
 
 ```text
@@ -47,13 +47,13 @@ The bottom bar provides previous/next, sample number, a position slider, and aut
 
 Automatic discovery uses the original behavior: the chosen parent's immediate subfolders become sources, with no dataset/variant classification dialog.
 
-For irregular layouts, click the folder-tree button beside the sidebar heading, or choose **Browse folders in sidebar**. The browser stays inside the main sidebar. Type a root path and press Return (for example `/Volumes/LLIE-Result`), or use the folder button to choose one. Expand folders level by level and use **+** beside any image directory to add it to **Current comparison**. Use **−** beside a directory or comparison item to remove it. Up to six folders can be compared, including multiple versions of the same method.
+For irregular layouts, click the folder-tree button beside the sidebar heading, or choose **Browse folders in sidebar**. The browser stays inside the main sidebar. Type a root path and press Return (for example `/Volumes/LLIE-Result`), or use the folder button to choose one. Expand folders level by level and use **+** beside any image directory to add it to **Current comparison**. Use **−** beside a directory or comparison item to remove it. Multiple versions of the same method can be compared together.
 
 Only the expanded level is listed, asynchronously; image indexing starts when a folder is added. There are no assumptions about dataset names, methods, weights or directory depth. Names display relative paths beneath the chosen root, so same-named leaf folders can be distinguished. Changing the browsing root keeps the current comparison items. Removing the final item retains the tree so you can continue selecting folders.
 
 New empty manual comparisons default to all sample names and extension-free matching, supporting PNG results alongside JPG/BMP originals; existing comparison settings are retained when adding items. Expand **Image matching and browsing** to change matching, recursion or extension handling. Adding, removing or reordering manual items retains decoded image caches; explicit **Rescan** invalidates them. Workspaces with comparison items save the root and selected folders. All source browsing is read-only.
 
-In both automatic and manual comparisons, the checkbox before each item temporarily hides or shows it; the separate **−** button removes it. Up to six items can be visible at once; hidden items stay in the list. Edit the name field to set a display alias for the image caption and SVG export (clear it to restore the directory name). This changes no files or folder names. Visibility and aliases are saved with the workspace. Renaming only updates captions; hiding preserves the decoded image cache.
+In both automatic and manual comparisons, the checkbox before each item temporarily hides or shows it; the separate **−** button removes it. There is no fixed limit on visible sources; hidden items stay in the list. Edit the name field to set a display alias for the image caption and SVG export (clear it to restore the directory name). This changes no files or folder names. Visibility and aliases are saved with the workspace. Renaming only updates captions; hiding preserves the decoded image cache.
 
 ## NFS and remote folders
 
@@ -70,7 +70,7 @@ Fresh hits avoid filesystem access for 30 seconds; later access checks file size
 - Retains RawComp's linked/free pan and zoom, 100% inspection, rotation, synchronized region highlight, histogram, metadata, pixel inspection, and non-destructive comparison adjustments.
 - Difference, Delta E, blink, and wipe retain the original two-pane limitation. Current-view exports support PNG/TIFF.
 
-This version supports up to six sources. Multi-sample pages, batch exports, videos, and Python algorithm plugins are future work. New dataset controls are localized in English and Simplified Chinese, with English fallback for other languages.
+Dataset comparisons have no fixed source-count limit. The default grid grows vertically; custom grids use source pages. Multi-sample pages, batch exports, videos, and Python algorithm plugins are future work. New dataset controls are localized in English and Simplified Chinese, with English fallback for other languages.
 
 ## Image layout and captions
 

@@ -205,7 +205,7 @@ final class WorkspaceStore {
     private var histogramTask: Task<Void, Never>?
     private var datasetRevision = UUID()
     private var didRestoreOnLaunch = false
-    let panes: [ImagePaneState]
+    private(set) var panes: [ImagePaneState]
 
     private let imageLoader: ImageLoader
     private let imageAdjustmentRenderer = ImageAdjustmentRenderer.shared
@@ -1583,6 +1583,7 @@ final class WorkspaceStore {
         }
 
         if var configuration = document.dataset {
+            ensureDatasetPaneCapacity(configuration.serial ? min(1, configuration.activeSources.count) : configuration.activeSources.count)
             if document.presentation == nil { configuration.viewports = Array(repeating: ViewportState(), count: panes.count) }
             for state in document.panes {
                 if let viewport = state.viewport { panes.first(where: { $0.slot == state.slot })?.viewport = viewport }
@@ -1874,6 +1875,7 @@ final class WorkspaceStore {
         linkMode = snapshot.linkMode
 
         if var configuration = snapshot.dataset {
+            ensureDatasetPaneCapacity(configuration.serial ? min(1, configuration.activeSources.count) : configuration.activeSources.count)
             configuration.viewports = panes.map { pane in
                 let saved = snapshot.panes.first { $0.slot == pane.slot }?.viewport
                 return (saved ?? ViewportState()).fittingWholeImage()
@@ -1932,6 +1934,7 @@ extension WorkspaceStore {
             }
         }
         persistOpticsForActivePane()
+        ensureDatasetPaneCapacity(dataset.configuration.serial ? min(1, dataset.activeSources.count) : dataset.activeSources.count)
         var viewports = dataset.configuration.viewports ?? panes.map(\.viewport)
         let preserveViewport = dataset.configuration.preserveViewport
         guard dataset.isActive else {
@@ -2010,6 +2013,12 @@ extension WorkspaceStore {
             self.scheduleWorkspaceSnapshotSave()
             self.prefetchDatasetNeighbors()
         }
+    }
+
+    /// Dataset comparisons grow on demand; the toolbar presets only choose grid columns.
+    private func ensureDatasetPaneCapacity(_ count: Int) {
+        guard count > panes.count else { return }
+        panes += (panes.count..<count).map { ImagePaneState(slot: $0) }
     }
 
     private func refreshDatasetTitles() {

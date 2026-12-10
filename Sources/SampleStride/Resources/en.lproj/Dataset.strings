@@ -7,8 +7,7 @@
 "dataset.choose_parent" = "Choose a parent folder containing one subfolder for each method.";
 "dataset.choose_sources" = "Choose image folders to browse or compare.";
 "dataset.no_sources" = "No source folders found.";
-"dataset.max_sources" = "Up to six source folders can be shown at once. Hide or remove an item before adding another.";
-"dataset.invalid_workspace" = "Invalid workspace: too many sources or duplicate source identifiers.";
+"dataset.invalid_workspace" = "Invalid workspace: duplicate source identifiers.";
 "dataset.offline" = "Folder unavailable. Reconnect it or choose a new location.";
 "dataset.ambiguous" = "Ambiguous sample key (excluded):";
 "dataset.list_one_column" = "CSV image lists must have one path column; quote paths containing commas.";
@@ -83,7 +82,7 @@
 "dataset.tree.open_root" = "Browse this root";
 "dataset.tree.refresh" = "Refresh expanded folders";
 "dataset.tree.hide" = "Hide folder browser";
-"dataset.tree.start_hint" = "Enter a root path and press Return, then expand folders and use + to add them to the comparison. Use − to remove items; up to six can be compared.";
+"dataset.tree.start_hint" = "Enter a root path and press Return, then expand folders and use + to add them to the comparison. Use − to remove items.";
 "dataset.tree.expand" = "Expand %@";
 "dataset.tree.collapse" = "Collapse %@";
 "dataset.tree.add" = "Add to comparison";

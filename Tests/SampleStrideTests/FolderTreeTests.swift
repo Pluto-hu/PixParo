@@ -131,12 +131,12 @@ private struct FolderFixture {
     root.cancel()
 }
 
-@Test @MainActor func manualTreeSupportsSixItemsRemovingAndRootChangesWithoutReplacingComparisons() async throws {
+@Test @MainActor func manualTreeSupportsMoreThanSixItemsRemovingAndRootChangesWithoutReplacingComparisons() async throws {
     let fixture = try FolderFixture(); defer { fixture.remove() }
     let browser = DatasetBrowser(); browser.setFolderBrowserRoot(fixture.root.path)
     for index in 1...7 { try fixture.file("Method\(index)/1.png") }
     for index in 1...7 { browser.addComparisonFolder(fixture.root.appendingPathComponent("Method\(index)")) }
-    #expect(browser.configuration.sources.count == 6 && browser.errorMessage != nil)
+    #expect(browser.configuration.sources.count == 7 && browser.errorMessage == nil)
     let originalIDs = browser.configuration.sources.map(\.id)
     browser.setFolderBrowserRoot(fixture.root.appendingPathComponent("Method7").path)
     #expect(browser.configuration.sources.map(\.id) == originalIDs)
@@ -282,7 +282,7 @@ private struct FolderFixture {
     store.dataset.close(); restored.close()
 }
 
-@Test @MainActor func hiddenFoldersCanBeRetainedBeyondSixButOnlySixAreVisible() async throws {
+@Test @MainActor func hiddenFoldersCanAllBeShownBeyondSix() async throws {
     let fixture = try FolderFixture(); defer { fixture.remove() }
     let browser = DatasetBrowser()
     for i in 0..<6 { browser.addComparisonFolder(try fixture.directory("M\(i)")) }
@@ -293,9 +293,56 @@ private struct FolderFixture {
     try await finishImageIndex(browser)
     #expect(browser.configuration.sources.count == 7 && browser.activeSources.count == 6)
     browser.setVisible(first, true)
-    #expect(browser.activeSources.count == 6 && !browser.configuration.sources[0].isVisible)
+    #expect(browser.activeSources.count == 7 && browser.configuration.sources[0].isVisible)
     let restored = DatasetBrowser(); restored.restore(browser.configuration)
     try await finishImageIndex(restored)
-    #expect(restored.configuration.sources.count == 7 && restored.activeSources.count == 6)
+    #expect(restored.configuration.sources.count == 7 && restored.activeSources.count == 7)
     browser.close(); restored.close()
+}
+
+@Test @MainActor func comparisonsGrowBeyondSixAndRestoreAllSourcesAndViewports() async throws {
+    let fixture = try FolderFixture(); defer { fixture.remove() }
+    var sources: [DatasetSource] = []
+    for i in 0..<40 {
+        try fixture.file("Method\(i)/1.png", validImage: true)
+        sources.append(DatasetSource(name: "Method\(i)", path: fixture.root.appendingPathComponent("Method\(i)").path))
+    }
+    let store = WorkspaceStore(imageLoader: ImageLoader())
+    let originalPresentation = store.presentation
+    defer { store.presentation = originalPresentation }
+    store.dataset.restore(DatasetConfiguration(sources: sources))
+    try await finishComparisonLoad(store)
+    #expect(store.dataset.errorMessage == nil)
+    #expect(store.visiblePanes.count == 40)
+    #expect(store.visiblePanes.allSatisfy { $0.loadedImage != nil })
+    #expect(store.visiblePanes.map(\.title) == sources.map(\.name))
+    #expect(Set(store.visiblePanes.map(\.id)).count == 40)
+    store.presentation.customGrid = false
+    let grid = store.presentationGeometry(viewportWidth: 900)
+    #expect(grid.pageCount == 1 && grid.capacity >= 40)
+    let values = store.visiblePanes.enumerated().map { index, pane in
+        SVGComparisonExporter.Pane(id: pane.id, index: index, title: pane.title,
+            image: pane.loadedImage?.cgImage, viewport: pane.viewport)
+    }
+    let svg = try #require(SVGComparisonExporter.export(panes: values, geometry: grid, settings: store.presentation))
+    #expect(svg.contains("data-slot=\"39\""))
+    #expect(svg.contains("Method39"))
+    store.presentation.customGrid = true
+    store.presentation.rows = 2; store.presentation.columns = 3
+    let paged = store.presentationGeometry(viewportWidth: 900)
+    #expect(paged.pageCount == 7 && paged.range(page: 6, paneCount: 40) == 36..<40)
+    store.panes[39].viewport.zoomScale = 2
+    let config = DatasetConfiguration(sources: store.dataset.configuration.sources, viewports: store.panes.map(\.viewport))
+    let saved = try JSONDecoder().decode(DatasetConfiguration.self, from: JSONEncoder().encode(config))
+    let restored = WorkspaceStore(imageLoader: ImageLoader())
+    restored.dataset.restore(saved)
+    try await finishComparisonLoad(restored)
+    #expect(restored.visiblePanes.count == 40 && restored.panes[39].viewport.zoomScale == 2)
+    store.dataset.setVisible(sources[0], false)
+    #expect(store.visiblePanes.count == 39 && store.visiblePanes.last?.title == "Method39")
+    try await finishComparisonLoad(store)
+    store.dataset.setVisible(sources[0], true)
+    try await finishComparisonLoad(store)
+    #expect(store.visiblePanes.count == 40 && store.visiblePanes.last?.title == "Method39")
+    store.dataset.close(); restored.dataset.close()
 }

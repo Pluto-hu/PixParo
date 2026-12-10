@@ -65,7 +65,6 @@ final class DatasetBrowser {
 
     func addComparisonFolder(_ url: URL) {
         guard source(forFolder: url) == nil else { return }
-        guard activeSources.count < 6 else { errorMessage = L10n.string("dataset.max_sources"); return }
         let normalized = url.standardizedFileURL
         let root = folderTree.root?.url.path
         let prefix = root.map { $0.hasSuffix("/") ? $0 : $0 + "/" }
@@ -101,7 +100,6 @@ final class DatasetBrowser {
                 }.sorted { DatasetScanner.naturalOrder($0.lastPathComponent, $1.lastPathComponent) }
             }
             guard !urls.isEmpty else { throw DatasetError.invalidList(L10n.string("dataset.no_sources")) }
-            guard urls.count <= 6 else { throw DatasetError.invalidList(L10n.string("dataset.max_sources")) }
             var config = DatasetConfiguration()
             config.sources = urls.map { DatasetSource(name: $0.lastPathComponent, path: $0.path) }
             config.serial = sequential
@@ -128,7 +126,6 @@ final class DatasetBrowser {
         guard panel.runModal() == .OK else { return }
         let known = Set(configuration.sources.map(\.path))
         let urls = panel.urls.filter { !known.contains($0.path) }
-        guard activeSources.count + urls.count <= 6 else { errorMessage = L10n.string("dataset.max_sources"); return }
         configuration.sources += urls.map { DatasetSource(name: $0.lastPathComponent, path: $0.path) }
         rescan()
     }
@@ -146,7 +143,6 @@ final class DatasetBrowser {
     func setVisible(_ source: DatasetSource, _ visible: Bool) {
         guard let index = configuration.sources.firstIndex(where: { $0.id == source.id }),
               configuration.sources[index].isVisible != visible else { return }
-        guard !visible || activeSources.count < 6 else { errorMessage = L10n.string("dataset.max_sources"); return }
         configuration.sources[index].isEnabled = visible
         rescan(invalidateImages: false)
     }
@@ -170,13 +166,13 @@ final class DatasetBrowser {
     }
 
     func restore(_ config: DatasetConfiguration) {
-        guard config.activeSources.count <= 6, Set(config.sources.map(\.id)).count == config.sources.count else {
+        guard Set(config.sources.map(\.id)).count == config.sources.count else {
             errorMessage = L10n.string("dataset.invalid_workspace"); return
         }
         configuration = config
         folderTree.restore(config.folderBrowserRoot)
         showsFolderTree = config.folderBrowserRoot != nil
-        configuration.viewports = config.viewports ?? Array(repeating: ViewportState(), count: 6)
+        configuration.viewports = config.viewports ?? Array(repeating: ViewportState(), count: max(6, config.activeSources.count))
         configuration.interval = min(max(config.interval.isFinite ? config.interval : 1, 0.1), 60)
         search = ""
         showSidebar = true
