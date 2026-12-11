@@ -147,10 +147,10 @@ final class WorkspaceStore {
     func clearMagnifierRegions() { magnifierRegions.removeAll(); selectMagnifierRegion(nil) }
 
     var layoutPage = 0 {
-        didSet { if layoutPage != oldValue { clearSelection() } }
+        didSet { if layoutPage != oldValue { clearSelection(); scheduleWorkspaceSnapshotSave() } }
     }
     var highlightRect: CGRect?
-    var showInspector = true
+    var showInspector = true { didSet { scheduleWorkspaceSnapshotSave() } }
     var selectedTopInfoFieldIDs = TopInfoOverlayPreferences.loadSelectedFieldIDs() {
         didSet {
             guard selectedTopInfoFieldIDs != oldValue else {
@@ -193,7 +193,9 @@ final class WorkspaceStore {
     private(set) var recentSessions: [URL] = RecentSessionsStore.load()
     var statusMessage = L10n.string("status.open_images")
 
-    let dataset = DatasetBrowser()
+    let dataset: DatasetBrowser
+    @ObservationIgnored private let defaults: UserDefaults?
+    private(set) var workspacePresets: [SavedWorkspacePreset] = []
     private var datasetLoadTask: Task<Void, Never>?
     private var datasetPrefetchTask: Task<Void, Never>?
     private var datasetCacheResetTask: Task<Void, Never>?
@@ -227,14 +229,17 @@ final class WorkspaceStore {
     private var pendingAdjustments: ComparisonAdjustments?
     private var isAdjustmentCommitScheduled = false
 
-    init(imageLoader: ImageLoader = .shared) {
+    init(imageLoader: ImageLoader = .shared, defaults: UserDefaults? = .standard) {
+        self.defaults = defaults
+        self.dataset = DatasetBrowser(defaults: defaults)
+        self.workspacePresets = WorkspacePresetStore.load(from: defaults)
         self.imageLoader = imageLoader
         panes = (0..<6).map { ImagePaneState(slot: $0) }
         activePaneID = panes.first?.id
         var initial = ComparisonAdjustments()
         initial.inspector.expandedSections = InspectorPreferences.loadExpandedSections()
         initial.inspector.histogramDisplayMode = InspectorPreferences.loadHistogramDisplayMode()
-        let autosaved = AdjustmentSessionPersistence.loadValues()
+        let autosaved = AdjustmentSessionPersistence.loadValues(from: defaults)
         let restoredAutosave = autosaved != nil
         if let autosaved {
             initial = autosaved.applying(to: initial)
@@ -1074,6 +1079,10 @@ final class WorkspaceStore {
             return
         }
 
+        if WorkspaceSnapshotPersistence.load(from: defaults) != nil {
+            restoreWorkspaceSnapshotIfNeeded()
+            return
+        }
         if LaunchWorkspacePreferences.openLastSessionOnLaunch,
            let url = RecentSessionsStore.load().first {
             loadSession(from: url)
@@ -1496,7 +1505,7 @@ final class WorkspaceStore {
                 return
             }
 
-            AdjustmentSessionPersistence.saveValues(self.adjustments.adjustmentValues)
+            AdjustmentSessionPersistence.saveValues(self.adjustments.adjustmentValues, to: self.defaults)
         }
     }
 
@@ -1529,6 +1538,45 @@ final class WorkspaceStore {
         }
     }
 
+    func saveWorkspacePreset(name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        var next = workspacePresets
+        next.append(SavedWorkspacePreset(name: name, document: makeSessionDocument()))
+        persistWorkspacePresets(next)
+    }
+
+    func openWorkspacePreset(_ preset: SavedWorkspacePreset) {
+        applySessionDocument(preset.document)
+        scheduleWorkspaceSnapshotSave()
+    }
+
+    func updateWorkspacePreset(_ preset: SavedWorkspacePreset) {
+        var next = workspacePresets
+        guard let index = next.firstIndex(where: { $0.id == preset.id }) else { return }
+        next[index].document = makeSessionDocument()
+        persistWorkspacePresets(next)
+    }
+
+    func deleteWorkspacePreset(_ preset: SavedWorkspacePreset) {
+        persistWorkspacePresets(workspacePresets.filter { $0.id != preset.id })
+    }
+
+    private func persistWorkspacePresets(_ presets: [SavedWorkspacePreset]) {
+        do {
+            try WorkspacePresetStore.save(presets, to: defaults)
+            workspacePresets = presets
+        } catch { dataset.errorMessage = error.localizedDescription }
+    }
+
+    private func restoreUI(_ ui: WorkspaceUIState?) {
+        guard let ui else { return }
+        dataset.showSidebar = ui.showSidebar; showInspector = ui.showInspector
+        dataset.showsFolderTree = ui.showsFolderTree; dataset.search = ui.search
+        ui.sidebarSizing.save(to: defaults)
+        layoutPage = max(0, ui.layoutPage)
+    }
+
     private func makeSessionDocument() -> ComparisonSessionDocument {
         persistOpticsForActivePane()
         return ComparisonSessionDocument(
@@ -1549,16 +1597,24 @@ final class WorkspaceStore {
                     filePath: path,
                     viewport: pane.viewport
                 )
-            }
+            },
+            magnifier: magnifier,
+            ui: WorkspaceUIState(showSidebar: dataset.showSidebar, showInspector: showInspector,
+                showsFolderTree: dataset.showsFolderTree, search: dataset.search,
+                layoutPage: layoutPage, sidebarSizing: DatasetSidebarSizing.load(from: defaults))
         )
     }
 
     private func applySessionDocument(_ document: ComparisonSessionDocument) {
         clearMagnifierRegions()
         dataset.close()
+        dataset.folderTree.restore(nil)
+        dataset.configuration.folderBrowserRoot = nil
+        dataset.showsFolderTree = false
         layout = document.layout
         presentation = (document.presentation ?? PresentationSettings()).sanitized()
-        layoutPage = 0
+        layoutPage = max(0, document.ui?.layoutPage ?? 0)
+        if let settings = document.magnifier { magnifier = settings.sanitized() }
         linkMode = document.linkMode
 
         var next = ComparisonAdjustments()
@@ -1589,9 +1645,11 @@ final class WorkspaceStore {
                 if let viewport = state.viewport { panes.first(where: { $0.slot == state.slot })?.viewport = viewport }
             }
             dataset.restore(configuration)
-            return
+            restoreUI(document.ui)
+            if !configuration.sources.isEmpty { return }
         }
 
+        restoreUI(document.ui)
         for paneState in document.panes {
             guard let pane = panes.first(where: { $0.slot == paneState.slot }) else {
                 continue
@@ -1850,6 +1908,14 @@ final class WorkspaceStore {
         }
     }
 
+    func flushWorkspaceState() {
+        snapshotTask?.cancel()
+        autosaveTask?.cancel()
+        persistOpticsForActivePane()
+        AdjustmentSessionPersistence.saveValues(adjustments.adjustmentValues, to: defaults)
+        persistWorkspaceSnapshot()
+    }
+
     private func persistWorkspaceSnapshot() {
         let paneStates = panes.compactMap { pane -> PaneSessionState? in
             guard let path = pane.loadedImage?.url.path else {
@@ -1860,17 +1926,21 @@ final class WorkspaceStore {
         }
 
         WorkspaceSnapshotPersistence.save(
-            WorkspaceSnapshot(layout: layout, linkMode: linkMode, dataset: savedDatasetConfiguration(), presentation: presentation, panes: paneStates)
+            WorkspaceSnapshot(layout: layout, linkMode: linkMode, dataset: savedDatasetConfiguration(), presentation: presentation, panes: paneStates, session: makeSessionDocument()), to: defaults
         )
     }
 
     private func restoreWorkspaceSnapshotIfNeeded() {
-        guard let snapshot = WorkspaceSnapshotPersistence.load() else {
+        guard let snapshot = WorkspaceSnapshotPersistence.load(from: defaults) else {
             return
         }
 
+        if let session = snapshot.session {
+            applySessionDocument(session)
+            return
+        }
         layout = snapshot.restoredLayout
-        presentation = (snapshot.presentation ?? PresentationSettings()).initialDisplay()
+        presentation = (snapshot.presentation ?? PresentationSettings()).sanitized()
         layoutPage = 0
         linkMode = snapshot.linkMode
 
@@ -1878,7 +1948,7 @@ final class WorkspaceStore {
             ensureDatasetPaneCapacity(configuration.serial ? min(1, configuration.activeSources.count) : configuration.activeSources.count)
             configuration.viewports = panes.map { pane in
                 let saved = snapshot.panes.first { $0.slot == pane.slot }?.viewport
-                return (saved ?? ViewportState()).fittingWholeImage()
+                return (saved ?? ViewportState()).clamped()
             }
             dataset.restore(configuration)
             return
@@ -1912,7 +1982,7 @@ final class WorkspaceStore {
 
 extension WorkspaceStore {
     private func savedDatasetConfiguration() -> DatasetConfiguration? {
-        guard dataset.isActive else { return nil }
+        guard dataset.isActive || dataset.configuration.folderBrowserRoot != nil else { return nil }
         var configuration = dataset.configuration
         configuration.viewports = panes.map(\.viewport)
         return configuration
@@ -1936,7 +2006,7 @@ extension WorkspaceStore {
         persistOpticsForActivePane()
         ensureDatasetPaneCapacity(dataset.configuration.serial ? min(1, dataset.activeSources.count) : dataset.activeSources.count)
         var viewports = dataset.configuration.viewports ?? panes.map(\.viewport)
-        let preserveViewport = dataset.configuration.preserveViewport
+        let preserveViewport = dataset.configuration.preserveViewport || dataset.configuration.viewports != nil
         guard dataset.isActive else {
             isDatasetLoading = false
             displayedSampleName = nil
@@ -2040,7 +2110,7 @@ extension WorkspaceStore {
             return (id, (pane.loadedImage, pane.renderedCGImage ?? pane.loadedImage?.cgImage, pane.viewport, pane.loadState))
         })
         let viewports = panes.map(\.viewport)
-        clearDatasetPanes(viewports: viewports, preserve: dataset.configuration.preserveViewport)
+        clearDatasetPanes(viewports: viewports, preserve: dataset.configuration.preserveViewport || dataset.configuration.viewports != nil)
         displayedDatasetSourceIDs = ids
         displayedDatasetPaneCount = ids.count
         layout = ComparisonLayout.bestFit(forPaneCount: ids.count)

@@ -5,7 +5,12 @@ import UniformTypeIdentifiers
 @Observable @MainActor
 final class DatasetBrowser {
     var configuration = DatasetConfiguration() {
-        didSet { onConfiguration?() }
+        didSet {
+            if DatasetBrowsingPreferences(configuration) != DatasetBrowsingPreferences(oldValue) {
+                DatasetBrowsingPreferences(configuration).save(to: defaults)
+            }
+            onConfiguration?()
+        }
     }
     private(set) var samples: [DatasetSample] = []
     private(set) var counts: [UUID: Int] = [:]
@@ -14,11 +19,11 @@ final class DatasetBrowser {
     private(set) var isPlaying = false
     private(set) var position = 0
     private(set) var indexRevision = UUID()
-    var search = ""
-    var showSidebar = true
+    var search = "" { didSet { onConfiguration?() } }
+    var showSidebar = true { didSet { onConfiguration?() } }
     var errorMessage: String?
     let folderTree = FolderTreeBrowser()
-    var showsFolderTree = false
+    var showsFolderTree = false { didSet { onConfiguration?() } }
     @ObservationIgnored var canAdvance: (@MainActor () -> Bool)?
     @ObservationIgnored var onConfiguration: (@MainActor () -> Void)?
     @ObservationIgnored private var direction = 1
@@ -26,6 +31,30 @@ final class DatasetBrowser {
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var playbackTask: Task<Void, Never>?
     @ObservationIgnored private var scanRevision = UUID()
+
+    @ObservationIgnored private let defaults: UserDefaults?
+
+    init(defaults: UserDefaults? = .standard) {
+        self.defaults = defaults
+        configuration = DatasetBrowsingPreferences.load(from: defaults)?.applying() ?? DatasetConfiguration()
+    }
+
+    func newConfiguration() -> DatasetConfiguration {
+        DatasetBrowsingPreferences.load(from: defaults)?.applying() ?? DatasetConfiguration()
+    }
+
+    func reorderSource(_ id: UUID, relativeTo targetID: UUID, after: Bool) {
+        guard id != targetID,
+              let from = configuration.sources.firstIndex(where: { $0.id == id }),
+              configuration.sources.contains(where: { $0.id == targetID }) else { return }
+        var sources = configuration.sources
+        let source = sources.remove(at: from)
+        guard let target = sources.firstIndex(where: { $0.id == targetID }) else { return }
+        sources.insert(source, at: target + (after ? 1 : 0))
+        guard sources != configuration.sources else { return }
+        configuration.sources = sources
+        rescan(invalidateImages: false)
+    }
 
     var activeSources: [DatasetSource] { configuration.activeSources }
     var isActive: Bool { !configuration.sources.isEmpty }
@@ -71,11 +100,10 @@ final class DatasetBrowser {
         let name: String
         if let prefix, normalized.path.hasPrefix(prefix) { name = String(normalized.path.dropFirst(prefix.count)) }
         else { name = normalized.lastPathComponent }
-        if configuration.sources.isEmpty {
+        if configuration.sources.isEmpty, DatasetBrowsingPreferences.load(from: defaults) == nil {
             // Manual browsing often compares PNG results with JPG/BMP originals.
             configuration.matching = .union; configuration.ignoreExtension = true
         }
-        configuration.serial = false
         configuration.sources.append(DatasetSource(name: name, path: normalized.path))
         showSidebar = true
         rescan(invalidateImages: false)
@@ -100,9 +128,9 @@ final class DatasetBrowser {
                 }.sorted { DatasetScanner.naturalOrder($0.lastPathComponent, $1.lastPathComponent) }
             }
             guard !urls.isEmpty else { throw DatasetError.invalidList(L10n.string("dataset.no_sources")) }
-            var config = DatasetConfiguration()
+            var config = newConfiguration()
             config.sources = urls.map { DatasetSource(name: $0.lastPathComponent, path: $0.path) }
-            config.serial = sequential
+            if sequential { config.serial = true }
             restore(config)
         } catch { errorMessage = error.localizedDescription }
     }
@@ -112,7 +140,7 @@ final class DatasetBrowser {
         panel.allowedContentTypes = [.plainText, .commaSeparatedText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            var config = DatasetConfiguration()
+            var config = newConfiguration()
             config.sources = [try DatasetScanner.readFileList(url)]
             restore(config)
         } catch { errorMessage = error.localizedDescription }
@@ -188,11 +216,12 @@ final class DatasetBrowser {
         if invalidateImages { indexRevision = UUID() }
         let revision = scanRevision
         let config = configuration
-        isScanning = true
+        isScanning = !config.sources.isEmpty
         samples = []
         counts = [:]
         issues = []
         onSelection?() // Immediately invalidate the previous sample and its pending renders.
+        guard !config.sources.isEmpty else { return }
         scanTask = Task { [weak self] in
             let worker = Task.detached(priority: .userInitiated) { try DatasetScanner.scan(config) }
             do {
@@ -202,7 +231,7 @@ final class DatasetBrowser {
                 self.counts = result.counts
                 self.issues = result.issues
                 self.position = config.currentKey.flatMap { key in result.samples.firstIndex(where: { $0.id == key }) } ?? 0
-                if !self.activeSources.isEmpty { self.configuration.currentKey = self.current?.id }
+                if let current = self.current { self.configuration.currentKey = current.id }
                 self.isScanning = false
                 self.onSelection?()
             } catch {
@@ -256,7 +285,9 @@ final class DatasetBrowser {
         scanRevision = UUID()
         indexRevision = UUID()
         let root = folderTree.root?.url.path
-        configuration = DatasetConfiguration(folderBrowserRoot: root)
+        var cleared = newConfiguration()
+        cleared.folderBrowserRoot = root
+        configuration = cleared
         samples = []; counts = [:]; issues = []; position = 0; search = ""; isScanning = false
         onSelection?()
     }

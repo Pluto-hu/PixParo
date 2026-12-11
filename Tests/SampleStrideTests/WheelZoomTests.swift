@@ -74,7 +74,7 @@ import Testing
         if let previous { UserDefaults.standard.set(previous, forKey: "presentation.settings") }
         else { UserDefaults.standard.removeObject(forKey: "presentation.settings") }
     }
-    let store = WorkspaceStore()
+    let store = WorkspaceStore(defaults: nil)
     store.presentation = PresentationSettings()
     store.panes[0].viewport = ViewportState(zoomMode: .manual, zoomScale: 2)
     let before = store.presentationGeometry(viewportWidth: 800).imageSize
@@ -194,7 +194,7 @@ private func commandWheelEvent() throws -> NSEvent {
         if let previous { UserDefaults.standard.set(previous, forKey: "presentation.settings") }
         else { UserDefaults.standard.removeObject(forKey: "presentation.settings") }
     }
-    let store = WorkspaceStore()
+    let store = WorkspaceStore(defaults: nil)
     store.presentation = PresentationSettings()
     store.setPresentationScale(1.86)
     #expect(abs(store.presentation.scale - 1.86) < 0.000001)
@@ -251,7 +251,7 @@ private func commandWheelEvent() throws -> NSEvent {
 
 
 @Test @MainActor func repeatedWheelInputIsCommittedBeforeViewRefresh() {
-    let store = WorkspaceStore()
+    let store = WorkspaceStore(defaults: nil)
     let canvas = ComparisonCanvasSurface(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
     canvas.image = NSImage(size: CGSize(width: 640, height: 480))
     canvas.imageSize = CGSize(width: 640, height: 480)
@@ -271,7 +271,7 @@ private func commandWheelEvent() throws -> NSEvent {
 }
 
 @Test @MainActor func localGeometryReportsNeverBroadcastOrOverwriteNewerZoom() async {
-    let store = WorkspaceStore()
+    let store = WorkspaceStore(defaults: nil)
     let pane = store.panes[0]
     let peer = store.panes[1]
     let initial = ViewportState(zoomMode: .manual, zoomScale: 2, normalizedCenter: CGPoint(x: 0.3, y: 0.7))

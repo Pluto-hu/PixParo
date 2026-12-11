@@ -6,6 +6,7 @@ struct WorkspaceSnapshot: Codable, Sendable {
     var dataset: DatasetConfiguration?
     var presentation: PresentationSettings?
     var panes: [PaneSessionState] = []
+    var session: ComparisonSessionDocument?
 
     var restoredLayout: ComparisonLayout {
         ComparisonLayout.restoredLayout(layout, paneStates: panes)
@@ -15,20 +16,20 @@ struct WorkspaceSnapshot: Codable, Sendable {
 enum WorkspaceSnapshotPersistence {
     private static let storageKey = "workspace.snapshot"
 
-    static func load() -> WorkspaceSnapshot? {
+    static func load(from defaults: UserDefaults? = .standard) -> WorkspaceSnapshot? {
         guard
-            let data = UserDefaults.standard.data(forKey: storageKey),
+            let data = defaults?.data(forKey: storageKey),
             let snapshot = try? JSONDecoder().decode(WorkspaceSnapshot.self, from: data)
         else {
             return nil
         }
 
-        return snapshot.panes.isEmpty && snapshot.dataset == nil ? nil : snapshot
+        return snapshot.panes.isEmpty && snapshot.dataset == nil && snapshot.session == nil ? nil : snapshot
     }
 
-    static func save(_ snapshot: WorkspaceSnapshot) {
-        guard !snapshot.panes.isEmpty || snapshot.dataset != nil else {
-            clear()
+    static func save(_ snapshot: WorkspaceSnapshot, to defaults: UserDefaults? = .standard) {
+        guard !snapshot.panes.isEmpty || snapshot.dataset != nil || snapshot.session != nil else {
+            clear(from: defaults)
             return
         }
 
@@ -36,10 +37,10 @@ enum WorkspaceSnapshotPersistence {
             return
         }
 
-        UserDefaults.standard.set(data, forKey: storageKey)
+        defaults?.set(data, forKey: storageKey)
     }
 
-    static func clear() {
-        UserDefaults.standard.removeObject(forKey: storageKey)
+    static func clear(from defaults: UserDefaults? = .standard) {
+        defaults?.removeObject(forKey: storageKey)
     }
 }

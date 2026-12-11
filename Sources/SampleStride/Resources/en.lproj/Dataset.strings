@@ -97,3 +97,25 @@
 "dataset.source.alias" = "Display alias (leave blank to use the folder name)";
 
 "dataset.source.all_hidden" = "All comparison items are hidden. Check an item in the sidebar to show it.";
+
+"dataset.source.drag" = "Drag to reorder comparison sources";
+
+"dataset.sidebar.resize" = "Resize sidebar sections";
+
+"workspace.presets" = "Workspace presets";
+
+"workspace.preset.description" = "Save folders, visibility, aliases, current sample, matching, layout and image adjustments.";
+
+"workspace.preset.name" = "Preset name";
+
+"workspace.preset.save" = "Save current";
+
+"workspace.preset.empty" = "No workspace presets saved.";
+
+"workspace.preset.open" = "Open this workspace preset";
+
+"workspace.preset.update" = "Replace with current workspace";
+
+"workspace.preset.delete" = "Delete preset";
+
+"workspace.restore_fallback" = "When no previous state exists, open the most recent session file";

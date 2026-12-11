@@ -16,9 +16,10 @@ struct DatasetOpenMenu: View {
 }
 
 struct DatasetSidebar: View {
+    var store: WorkspaceStore
     @Bindable var browser: DatasetBrowser
     @State private var selection: String?
-    @State private var settingsExpanded = false
+    @State private var dropTargetID: UUID?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -33,17 +34,13 @@ struct DatasetSidebar: View {
                         .foregroundStyle(browser.showsFolderTree ? Color.accentColor : Color.secondary)
                 }.buttonStyle(.borderless).help(L10n.string("dataset.tree.open"))
                     .accessibilityLabel(L10n.string("dataset.tree.open"))
+                WorkspacePresetsButton(store: store)
                 DatasetOpenMenu(browser: browser).menuStyle(.borderlessButton).fixedSize()
             }
             .padding(12)
             Divider()
-            if browser.showsFolderTree {
-                FolderTreeView(browser: browser)
-                    .frame(minHeight: browser.isActive ? 130 : 220, maxHeight: browser.isActive ? 210 : .infinity)
-                Divider()
-            }
             if !browser.isActive && browser.showsFolderTree {
-                Text(L10n.string("dataset.tree.start_hint")).font(.caption).foregroundStyle(.secondary).padding(12)
+                FolderTreeView(browser: browser).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if !browser.isActive {
                 ContentUnavailableView {
                     Label(L10n.string("dataset.empty_title"), systemImage: "folder")
@@ -54,68 +51,74 @@ struct DatasetSidebar: View {
                     Button(L10n.string("dataset.tree.open"), action: browser.showFolderBrowser)
                 }
             } else {
-                sourceSection
-                Divider()
-                if browser.usesFolderBrowser {
-                    DisclosureGroup(L10n.string("dataset.tree.matching"), isExpanded: $settingsExpanded) {
-                        settingsSection
-                    }.padding(.horizontal, 12).padding(.vertical, 6)
-                } else { settingsSection }
-                Divider()
-                TextField(L10n.string("dataset.search"), text: $browser.search)
-                    .textFieldStyle(.roundedBorder).padding(10)
-                if browser.isScanning {
-                    ProgressView(L10n.string("dataset.scanning"))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if browser.samples.isEmpty {
-                    Text(L10n.string(browser.activeSources.isEmpty ? "dataset.source.all_hidden" : "dataset.no_samples"))
-                        .foregroundStyle(.secondary).padding(14)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    List(selection: $selection) {
-                        ForEach(browser.filteredSamples) { sample in
-                            HStack(spacing: 6) {
-                                Text(sample.name).lineLimit(1).truncationMode(.middle)
-                                Spacer(minLength: 2)
-                                if !browser.configuration.serial, sample.paths.count < browser.activeSources.count {
-                                    Image(systemName: "exclamationmark.triangle")
-                                        .foregroundStyle(.orange)
-                                        .help(L10n.string("dataset.incomplete"))
-                                }
-                            }
-                            .tag(sample.id)
-                            .help(sample.name)
-                        }
-                    }
-                    .listStyle(.sidebar)
-                    .onChange(of: selection) { _, value in
-                        if let value, value != browser.current?.id { browser.select(value) }
-                    }
-                    .onChange(of: browser.current?.id, initial: true) { _, value in selection = value }
+                DatasetSidebarSections(showsTree: browser.showsFolderTree) {
+                    FolderTreeView(browser: browser)
+                } sources: {
+                    sourceSection
+                } settings: {
+                    settingsSection
+                } samples: {
+                    sampleSection
                 }
-                if !browser.issues.isEmpty {
-                    DisclosureGroup(L10n.string("dataset.issues", browser.issues.count)) {
-                        ScrollView {
-                            Text(browser.issues.joined(separator: "\n"))
-                                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }.frame(maxHeight: 100)
-                    }.padding(10)
-                }
-                Divider()
-                HStack {
-                    Text(L10n.string("dataset.sample_count", browser.samples.count))
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button(action: browser.rescan) { Image(systemName: "arrow.clockwise") }
-                        .help(L10n.string("dataset.refresh"))
-                    Button(action: browser.close) { Image(systemName: "xmark") }
-                        .help(L10n.string("dataset.close"))
-                }.buttonStyle(.borderless).padding(10)
             }
         }
         .background(Color(nsColor: .controlBackgroundColor))
         .frame(minWidth: 230, idealWidth: 250, maxWidth: 300, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var sampleSection: some View {
+        VStack(spacing: 0) {
+            TextField(L10n.string("dataset.search"), text: $browser.search)
+                .textFieldStyle(.roundedBorder).padding(10)
+            if browser.isScanning {
+                ProgressView(L10n.string("dataset.scanning"))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if browser.samples.isEmpty {
+                Text(L10n.string(browser.activeSources.isEmpty ? "dataset.source.all_hidden" : "dataset.no_samples"))
+                    .foregroundStyle(.secondary).padding(14)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(selection: $selection) {
+                    ForEach(browser.filteredSamples) { sample in
+                        HStack(spacing: 6) {
+                            Text(sample.name).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: 2)
+                            if !browser.configuration.serial, sample.paths.count < browser.activeSources.count {
+                                Image(systemName: "exclamationmark.triangle")
+                                    .foregroundStyle(.orange)
+                                    .help(L10n.string("dataset.incomplete"))
+                            }
+                        }
+                        .tag(sample.id)
+                        .help(sample.name)
+                    }
+                }
+                .listStyle(.sidebar)
+                .onChange(of: selection) { _, value in
+                    if let value, value != browser.current?.id { browser.select(value) }
+                }
+                .onChange(of: browser.current?.id, initial: true) { _, value in selection = value }
+            }
+            if !browser.issues.isEmpty {
+                DisclosureGroup(L10n.string("dataset.issues", browser.issues.count)) {
+                    ScrollView {
+                        Text(browser.issues.joined(separator: "\n"))
+                            .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }.frame(maxHeight: 100)
+                }.padding(10)
+            }
+            Divider()
+            HStack {
+                Text(L10n.string("dataset.sample_count", browser.samples.count))
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button(action: browser.rescan) { Image(systemName: "arrow.clockwise") }
+                    .help(L10n.string("dataset.refresh"))
+                Button(action: browser.close) { Image(systemName: "xmark") }
+                    .help(L10n.string("dataset.close"))
+            }.buttonStyle(.borderless).padding(10)
+        }
     }
 
     private var sourceSection: some View {
@@ -138,8 +141,11 @@ struct DatasetSidebar: View {
                                 get: { browser.configuration.sources.first(where: { $0.id == source.id })?.isVisible ?? false },
                                 set: { browser.setVisible(source, $0) }
                             )).toggleStyle(.checkbox).labelsHidden()
-                            Image(systemName: source.files == nil ? "folder" : "list.bullet")
-                                .foregroundStyle(.secondary)
+                            Image(systemName: "line.3.horizontal")
+                                .foregroundStyle(.secondary).frame(width: 16, height: 28)
+                                .contentShape(Rectangle())
+                                .draggable(DatasetSourceDrag(id: source.id)) { Text(source.displayName).padding(8) }
+                                .help(L10n.string("dataset.source.drag"))
                             TextField(source.name, text: Binding(
                                 get: { browser.configuration.sources.first(where: { $0.id == source.id })?.alias ?? "" },
                                 set: { browser.setAlias(source, $0) }
@@ -160,10 +166,22 @@ struct DatasetSidebar: View {
                                 Button(L10n.string("dataset.remove"), role: .destructive) { browser.remove(source) }
                             } label: { Image(systemName: "ellipsis") }
                             .menuStyle(.borderlessButton).fixedSize()
-                        }.help(source.path)
+                        }
+                        .frame(height: 28)
+                        .contentShape(Rectangle())
+                        .dropDestination(for: DatasetSourceDrag.self) { values, location in
+                            guard let id = values.first?.id,
+                                  browser.configuration.sources.contains(where: { $0.id == id }) else { return false }
+                            browser.reorderSource(id, relativeTo: source.id, after: location.y > 14)
+                            return true
+                        } isTargeted: { targeted in
+                            dropTargetID = targeted ? source.id : nil
+                        }
+                        .background(dropTargetID == source.id ? Color.accentColor.opacity(0.15) : Color.clear)
+                        .help(source.path)
                     }
                 }
-            }.frame(height: CGFloat(min(browser.configuration.sources.count, 6)) * 28)
+            }.frame(maxHeight: .infinity)
         }.buttonStyle(.borderless).padding(12)
     }
 

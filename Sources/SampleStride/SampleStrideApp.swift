@@ -55,6 +55,12 @@ struct SampleStrideApp: App {
                 Button(L10n.string("dataset.open_manual"), action: workspaceStore.dataset.openManual)
                 Button(L10n.string("dataset.open_list"), action: workspaceStore.dataset.openFileList)
                 Divider()
+                Menu(L10n.string("workspace.presets")) {
+                    ForEach(workspaceStore.workspacePresets) { preset in
+                        Button(preset.name) { workspaceStore.openWorkspacePreset(preset) }
+                    }
+                }.disabled(workspaceStore.workspacePresets.isEmpty)
+                Divider()
                 Button(L10n.string("dataset.previous")) { workspaceStore.dataset.step(-1) }
                     .disabled(!workspaceStore.dataset.isActive || workspaceStore.dataset.position == 0)
                 Button(L10n.string("dataset.next")) { workspaceStore.dataset.step(1) }

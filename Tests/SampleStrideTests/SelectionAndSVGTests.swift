@@ -33,7 +33,7 @@ private func exportImage(width: Int = 40, height: Int = 20) -> CGImage {
         if let previous { UserDefaults.standard.set(previous, forKey: "presentation.settings") }
         else { UserDefaults.standard.removeObject(forKey: "presentation.settings") }
     }
-    let store = WorkspaceStore()
+    let store = WorkspaceStore(defaults: nil)
     store.presentation = PresentationSettings(customGrid: true, rows: 2, columns: 2)
     store.comparisonCanvasSize = CGSize(width: 808, height: 700)
     for pane in store.panes.prefix(4) {

@@ -3,9 +3,9 @@ import Foundation
 enum AdjustmentSessionPersistence {
     private static let valuesKey = "comparison.adjustments.autosave"
 
-    static func loadValues() -> ComparisonAdjustmentValues? {
+    static func loadValues(from defaults: UserDefaults? = .standard) -> ComparisonAdjustmentValues? {
         guard
-            let data = UserDefaults.standard.data(forKey: valuesKey),
+            let data = defaults?.data(forKey: valuesKey),
             let values = try? JSONDecoder().decode(ComparisonAdjustmentValues.self, from: data)
         else {
             return nil
@@ -14,10 +14,10 @@ enum AdjustmentSessionPersistence {
         return values
     }
 
-    static func saveValues(_ values: ComparisonAdjustmentValues) {
+    static func saveValues(_ values: ComparisonAdjustmentValues, to defaults: UserDefaults? = .standard) {
         do {
             let data = try JSONEncoder().encode(values)
-            UserDefaults.standard.set(data, forKey: valuesKey)
+            defaults?.set(data, forKey: valuesKey)
         } catch {
             print("[AdjustmentSessionPersistence] Failed to encode adjustment values: \(error)")
         }

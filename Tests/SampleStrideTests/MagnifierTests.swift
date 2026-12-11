@@ -104,7 +104,7 @@ private func quadrantImage() -> CGImage {
         if let previous { UserDefaults.standard.set(previous, forKey: "magnifier.settings") }
         else { UserDefaults.standard.removeObject(forKey: "magnifier.settings") }
     }
-    let store = WorkspaceStore()
+    let store = WorkspaceStore(defaults: nil)
     for pane in store.panes.prefix(2) {
         pane.loadedImage = LoadedImage(url: URL(fileURLWithPath: "/tmp/lens-\(pane.slot).png"), cgImage: quadrantImage(),
             metadata: ImageMetadata(fileName: "lens.png", fileType: "png", pixelWidth: 100, pixelHeight: 80,
@@ -235,7 +235,7 @@ private func quadrantImage() -> CGImage {
         if let oldPresentation { UserDefaults.standard.set(oldPresentation, forKey: "presentation.settings") }
         else { UserDefaults.standard.removeObject(forKey: "presentation.settings") }
     }
-    let store = WorkspaceStore()
+    let store = WorkspaceStore(defaults: nil)
     store.presentation = PresentationSettings()
     store.magnifier = MagnifierSettings(isEnabled: true, placement: .below, factor: 2)
     let pane = store.panes[0]
@@ -336,7 +336,7 @@ private func quadrantImage() -> CGImage {
 
 
 @MainActor private func multiMagnifierStore() -> WorkspaceStore {
-    let store = WorkspaceStore()
+    let store = WorkspaceStore(defaults: nil)
     store.magnifier = MagnifierSettings(multipleRegions: true, isEnabled: true, placement: .topRight, factor: 1.25)
     for pane in store.panes.prefix(2) {
         pane.loadedImage = LoadedImage(url: URL(fileURLWithPath: "/tmp/multi-lens-\(pane.slot).png"), cgImage: quadrantImage(),

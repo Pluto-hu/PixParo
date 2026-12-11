@@ -97,3 +97,25 @@
 "dataset.source.alias" = "显示别名（留空使用目录名称）";
 
 "dataset.source.all_hidden" = "所有对比项已隐藏，请勾选左侧目录以显示图像。";
+
+"dataset.source.drag" = "拖动以调整来源及图像顺序";
+
+"dataset.sidebar.resize" = "调整侧栏分区高度";
+
+"workspace.presets" = "工作区预设";
+
+"workspace.preset.description" = "保存目录、显隐、别名、当前样本、匹配规则、排版与图像调整参数。";
+
+"workspace.preset.name" = "预设名称";
+
+"workspace.preset.save" = "保存当前";
+
+"workspace.preset.empty" = "尚未保存工作区预设。";
+
+"workspace.preset.open" = "打开此工作区预设";
+
+"workspace.preset.update" = "用当前工作区覆盖";
+
+"workspace.preset.delete" = "删除预设";
+
+"workspace.restore_fallback" = "无上次状态时，打开最近的会话文件";

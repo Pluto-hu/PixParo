@@ -83,3 +83,54 @@ private struct MeasuredColumn: View {
     let canvas = try #require(measurements.frames["canvas"])
     #expect(canvas == CGRect(x: 0, y: 0, width: 1500, height: 900))
 }
+
+@Test func sidebarSectionSizesFitTheViewportAndReserveSamples() {
+    for height in [0.0, 100, 400, 660, 1000] {
+        for tree in [false, true] {
+            let requested = DatasetSidebarSizing(tree: .infinity, sources: 10000, settings: .nan)
+            let fit = requested.fitted(height: height, showsTree: tree)
+            let available = max(0, height - (tree ? 3 : 2) * 7)
+            #expect(fit.tree.isFinite && fit.sources.isFinite && fit.settings.isFinite)
+            #expect(fit.tree >= 0 && fit.sources >= 0 && fit.settings >= 0)
+            #expect(fit.tree + fit.sources + fit.settings <= available + 0.001)
+            if height >= 400 { #expect(available - fit.tree - fit.sources - fit.settings >= 90 - 0.001) }
+        }
+    }
+    let original = DatasetSidebarSizing(tree: 130, sources: 200, settings: 150)
+    let adjusted = DatasetSidebarSizing(tree: 130, sources: 250, settings: 180)
+    #expect(original.fitted(height: 900, showsTree: true) != adjusted.fitted(height: 900, showsTree: true))
+}
+
+@Test @MainActor func resizableSidebarSectionsFillHeightAfterWindowResize() async throws {
+    for tree in [false, true] {
+        let measurements = MeasuredColumns()
+        let content = DatasetSidebarSections(showsTree: tree) {
+            MeasuredColumn(name: "tree")
+        } sources: {
+            MeasuredColumn(name: "sources")
+        } settings: {
+            Text("Settings").frame(height: 40)
+        } samples: {
+            MeasuredColumn(name: "samples")
+        }
+        .coordinateSpace(name: "workspace")
+        .onPreferenceChange(ColumnFrames.self) { frames in
+            Task { @MainActor in measurements.frames = frames }
+        }
+        let host = NSHostingView(rootView: content)
+        for height in [560.0, 1000, 560] {
+            measurements.frames = [:]
+            host.setFrameSize(CGSize(width: 250, height: height))
+            for _ in 0..<100 {
+                host.layoutSubtreeIfNeeded()
+                if let frame = measurements.frames["samples"], abs(frame.maxY - height) < 1 { break }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            let samples = try #require(measurements.frames["samples"])
+            let sources = try #require(measurements.frames["sources"])
+            #expect(abs(samples.maxY - height) < 1 && samples.height >= 89)
+            #expect(sources.height >= 89 && sources.minY >= 0)
+            #expect(abs(try #require(measurements.frames[tree ? "tree" : "sources"]).minY) < 1)
+        }
+    }
+}

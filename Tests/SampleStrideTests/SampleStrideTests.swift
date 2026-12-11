@@ -545,7 +545,7 @@ import Testing
         isPreview: false
     )
 
-    let store = WorkspaceStore()
+    let store = WorkspaceStore(defaults: nil)
     #expect(store.hasLensMetadata(for: pane))
 }
 

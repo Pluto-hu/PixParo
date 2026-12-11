@@ -134,7 +134,7 @@ private actor TestImageReader {
         if url.lastPathComponent == "2.png" { try await Task.sleep(for: .milliseconds(200)) }
         return try await reader.read(url)
     })
-    let store = WorkspaceStore(imageLoader: loader)
+    let store = WorkspaceStore(imageLoader: loader, defaults: nil)
     store.dataset.restore(DatasetConfiguration(sources: [DatasetSource(name: "Source", path: root.path)]))
     for _ in 0..<400 {
         if store.displayedSampleName == "1.png" { break }

@@ -15,7 +15,7 @@ struct ContentView: View {
             .fixedSize(horizontal: false, vertical: true)
             Divider()
             WorkspaceColumns(showSidebar: store.dataset.showSidebar, showInspector: store.showInspector) {
-                DatasetSidebar(browser: store.dataset)
+                DatasetSidebar(store: store, browser: store.dataset)
             } canvas: {
                 ComparisonGridView(store: store)
             } inspector: {
@@ -37,6 +37,10 @@ struct ContentView: View {
         .id(settingsController.language.rawValue)
         .onChange(of: settingsController.language) { _, _ in store.refreshLocalizedStatus() }
         .background(Color(nsColor: .windowBackgroundColor))
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            store.flushWorkspaceState()
+        }
+        .onDisappear { store.flushWorkspaceState() }
         .task {
             store.tryOpenLastSessionOnLaunch()
         }
@@ -86,7 +90,7 @@ private struct AdvancedSettingsView: View {
                 .disabled(!settingsController.canManageAutoUpdate)
 
                 Toggle(
-                    L10n.string("settings.open_last_session"),
+                    L10n.string("workspace.restore_fallback"),
                     isOn: Binding(
                         get: { LaunchWorkspacePreferences.openLastSessionOnLaunch },
                         set: { LaunchWorkspacePreferences.openLastSessionOnLaunch = $0 }

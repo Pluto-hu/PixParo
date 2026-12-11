@@ -55,6 +55,16 @@ New empty manual comparisons default to all sample names and extension-free matc
 
 In both automatic and manual comparisons, the checkbox before each item temporarily hides or shows it; the separate **−** button removes it. There is no fixed limit on visible sources; hidden items stay in the list. Edit the name field to set a display alias for the image caption and SVG export (clear it to restore the directory name). This changes no files or folder names. Visibility and aliases are saved with the workspace. Renaming only updates captions; hiding preserves the decoded image cache.
 
+### Reordering, sidebar sizes and workspace presets
+
+Drag the handle before a source name onto the upper or lower half of another row to insert it before or after that source. Image order follows immediately; aliases, hidden items and the current sample stay attached to their sources. Drag the horizontal dividers between the folder tree, sources, matching options and sample list to change their heights. These sizes are remembered.
+
+Matching mode, recursive scanning, extension matching, sequential browsing, viewport preservation and playback interval become defaults for new comparisons. Closing a dataset retains these preferences.
+
+Use the **Workspace presets** stack icon in the sidebar header to name and save the current workspace. Click a preset to reopen it; its menu can replace it with the current workspace or delete it. Presets include paths and order, aliases and visibility, matching options, sample position, viewports, grid/captions, magnifier settings and image adjustments. They save configuration only, without copying images. Saved presets are also available from the Dataset menu.
+
+Normal window close or app quit flushes the latest workspace immediately. Relaunch restores that state before considering the optional recent-session-file fallback, including layout scale and image viewports. If a remote mount is offline, selected paths and the last sample key remain available; reconnect and rescan to continue. Magnifier selection rectangles still clear when images change.
+
 ## NFS and remote folders
 
 A shared LRU stores complete decoded images and metadata in memory, with a budget of 1/32 of physical RAM capped at 256 MiB and 128 entries. Live panes and rendering buffers are additional memory. Adjacent samples are prefetched in both directions after each committed sample. At most three file loads run concurrently, with one speculative load. No disk cache or full-dataset download is created.
@@ -78,7 +88,7 @@ Toolbar popovers control **Custom layout**, **Image spacing**, and **Captions be
 
 Image cells follow the reference image aspect ratio. Full-image mode preserves every pixel; fill mode preserves proportions and crops edges when source ratios differ. Titles are centered in a fixed-height single-line band below each image. Font family, size, color (picker or HEX), and long titles cannot change image geometry. Filenames and metadata no longer overlay images. Layout settings persist in workspaces and local preferences; PNG/TIFF exports include the current source page, spacing, and caption styles.
 
-Command-scroll over image pixels zooms within the existing pane (respecting linked viewports). Over letterbox space, captions, gaps, or unused cells it scales the grid, capped at about 1% per event with finer trackpad increments. Ordinary scrolling remains unchanged. Startup restores whole-image fit while keeping rotation; explicitly opened saved workspaces retain their saved viewports. Layout zoom controls use 1% increments and keep manually zoomed content proportional to its frame. The 100% button resets only the grid scale, preserving relative image zoom. A native scroll container handles blank-space events directly, including events forwarded from image letterboxing. Native pinch recognition also supports trackpads and mouse tools such as Mac Mouse Fix that translate Command-wheel into magnification gestures, without requiring those tools for ordinary mouse scrolling.
+Command-scroll over image pixels zooms within the existing pane (respecting linked viewports). Over letterbox space, captions, gaps, or unused cells it scales the grid, capped at about 1% per event with finer trackpad increments. Ordinary scrolling remains unchanged. Relaunch and saved workspaces restore their stored image viewports. Layout zoom controls use 1% increments and keep manually zoomed content proportional to its frame. The 100% button resets only the grid scale, preserving relative image zoom. A native scroll container handles blank-space events directly, including events forwarded from image letterboxing. Native pinch recognition also supports trackpads and mouse tools such as Mac Mouse Fix that translate Command-wheel into magnification gestures, without requiring those tools for ordinary mouse scrolling.
 
 ## Selection, themes and SVG export
 
@@ -96,7 +106,7 @@ Click a source box or preview to select it. While selection mode is enabled, dra
 
 The settings panel edits the selected region's factor, colors, border and factor label; deselect or choose **Defaults for new regions** to edit defaults. Multiple regions start with different automatic colors. Placement is shared across regions. Corner previews touch the visible image edges and pack without overlap, scaling down together only when their requested sizes cannot fit. Every preview preserves the entire selected crop. Below-image previews stack in number order, each matching the visible main-image width and crop aspect ratio, with automatic magnification.
 
-Mode, placement and defaults persist; selection mode starts off on launch. All regions clear when changing images, including returning to a previous sample. Crops use decoded images in memory and never rewrite or reread source files. PNG/TIFF and transparent SVG exports share the live layout, colors, numbering, preview positions and styling. Photos remain embedded raster images in SVG.
+Mode, placement and defaults persist; workspace restoration also restores the saved tool mode. All regions clear when changing images, including returning to a previous sample. Crops use decoded images in memory and never rewrite or reread source files. PNG/TIFF and transparent SVG exports share the live layout, colors, numbering, preview positions and styling. Photos remain embedded raster images in SVG.
 
 ## Automated builds and releases
 

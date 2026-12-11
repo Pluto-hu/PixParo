@@ -18,6 +18,8 @@ struct ComparisonSessionDocument: Codable, Sendable {
     var dataset: DatasetConfiguration?
     var presentation: PresentationSettings?
     var panes: [PaneSessionState] = []
+    var magnifier: MagnifierSettings?
+    var ui: WorkspaceUIState?
 
     /// Applies forward migrations for older session documents.
     /// Extend this switch when the version number increases.

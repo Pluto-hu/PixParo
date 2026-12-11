@@ -114,7 +114,7 @@ private struct DatasetFixture {
 @Test @MainActor func datasetBrowserRejectsStaleScansAndRestoresCurrentSample() async throws {
     let fixture = try DatasetFixture(); defer { fixture.remove() }
     for path in ["A/1.png", "A/2.png", "B/3.png"] { try fixture.file(path) }
-    let browser = DatasetBrowser()
+    let browser = DatasetBrowser(defaults: nil)
     browser.restore(DatasetConfiguration(sources: [fixture.source("A")]))
     browser.restore(DatasetConfiguration(sources: [fixture.source("B")], currentKey: "3.png"))
     for _ in 0..<200 {
@@ -138,7 +138,7 @@ private struct DatasetFixture {
         try fixture.file(name)
         try png.write(to: fixture.root.appendingPathComponent(name))
     }
-    let store = WorkspaceStore()
+    let store = WorkspaceStore(defaults: nil)
     let a = fixture.source("A"), b = fixture.source("B")
     let viewport = ViewportState(zoomMode: .actual, zoomScale: 1, normalizedCenter: CGPoint(x: 0.25, y: 0.25))
     var config = DatasetConfiguration(sources: [a, b])
