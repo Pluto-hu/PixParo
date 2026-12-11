@@ -61,3 +61,22 @@ struct DatasetSidebarSizing: Codable, Equatable, Sendable {
         return fit
     }
 }
+
+/// A drag uses one immutable baseline and a stationary sidebar coordinate system.
+struct DatasetSidebarResizeSession {
+    enum Section { case tree, sources, settings }
+    var baseline: DatasetSidebarSizing
+    var originY: Double
+    var section: Section
+
+    func sizing(at pointerY: Double, height: Double, showsTree: Bool) -> DatasetSidebarSizing {
+        var next = baseline
+        let delta = pointerY.isFinite ? pointerY - originY : 0
+        switch section {
+        case .tree: next.tree = max(0, baseline.tree + delta)
+        case .sources: next.sources = max(0, baseline.sources + delta)
+        case .settings: next.settings = max(0, baseline.settings + delta)
+        }
+        return next.fitted(height: height, showsTree: showsTree)
+    }
+}

@@ -119,3 +119,7 @@
 "workspace.preset.delete" = "删除预设";
 
 "workspace.restore_fallback" = "无上次状态时，打开最近的会话文件";
+
+"dataset.page_progress" = "当前页：%d/%d 项已完成";
+
+"dataset.index_progress" = "正在索引目录：%d/%d";

@@ -70,7 +70,7 @@ struct DatasetSidebar: View {
         VStack(spacing: 0) {
             TextField(L10n.string("dataset.search"), text: $browser.search)
                 .textFieldStyle(.roundedBorder).padding(10)
-            if browser.isScanning {
+            if browser.isScanning && browser.samples.isEmpty {
                 ProgressView(L10n.string("dataset.scanning"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if browser.samples.isEmpty {
@@ -83,7 +83,7 @@ struct DatasetSidebar: View {
                         HStack(spacing: 6) {
                             Text(sample.name).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 2)
-                            if !browser.configuration.serial, sample.paths.count < browser.activeSources.count {
+                            if !browser.isScanning, !browser.configuration.serial, sample.paths.count < browser.activeSources.count {
                                 Image(systemName: "exclamationmark.triangle")
                                     .foregroundStyle(.orange)
                                     .help(L10n.string("dataset.incomplete"))
@@ -98,6 +98,10 @@ struct DatasetSidebar: View {
                     if let value, value != browser.current?.id { browser.select(value) }
                 }
                 .onChange(of: browser.current?.id, initial: true) { _, value in selection = value }
+            }
+            if browser.isScanning && !browser.samples.isEmpty {
+                ProgressView(L10n.string("dataset.index_progress", browser.indexedSourceIDs.count, browser.activeSources.count))
+                    .controlSize(.small).padding(8)
             }
             if !browser.issues.isEmpty {
                 DisclosureGroup(L10n.string("dataset.issues", browser.issues.count)) {
@@ -185,20 +189,21 @@ struct DatasetSidebar: View {
         }.buttonStyle(.borderless).padding(12)
     }
 
+    private func option<Value: Equatable>(_ keyPath: WritableKeyPath<DatasetConfiguration, Value>, rebuild: Bool = true) -> Binding<Value> {
+        Binding(get: { browser.configuration[keyPath: keyPath] },
+                set: { browser.updateOption(keyPath, to: $0, rebuild: rebuild) })
+    }
+
     private var settingsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker(L10n.string("dataset.matching"), selection: $browser.configuration.matching) {
+            Picker(L10n.string("dataset.matching"), selection: option(\.matching)) {
                 ForEach(DatasetMatchMode.allCases) { mode in Text(mode.title).tag(mode) }
             }
             .disabled(browser.configuration.serial)
-            .onChange(of: browser.configuration.matching) { browser.rescan() }
-            Toggle(L10n.string("dataset.recursive"), isOn: $browser.configuration.recursive)
-                .onChange(of: browser.configuration.recursive) { browser.rescan() }
-            Toggle(L10n.string("dataset.ignore_extension"), isOn: $browser.configuration.ignoreExtension)
-                .onChange(of: browser.configuration.ignoreExtension) { browser.rescan() }
-            Toggle(L10n.string("dataset.serial"), isOn: $browser.configuration.serial)
-                .onChange(of: browser.configuration.serial) { browser.rescan() }
-            Toggle(L10n.string("dataset.preserve_viewport"), isOn: $browser.configuration.preserveViewport)
+            Toggle(L10n.string("dataset.recursive"), isOn: option(\.recursive))
+            Toggle(L10n.string("dataset.ignore_extension"), isOn: option(\.ignoreExtension))
+            Toggle(L10n.string("dataset.serial"), isOn: option(\.serial))
+            Toggle(L10n.string("dataset.preserve_viewport"), isOn: option(\.preserveViewport, rebuild: false))
         }.font(.caption).toggleStyle(.checkbox).padding(12)
     }
 }
@@ -216,7 +221,7 @@ struct DatasetNavigationBar: View {
                 .help(L10n.string("dataset.previous"))
             Button(action: browser.togglePlayback) {
                 Image(systemName: browser.isPlaying ? "pause.fill" : "play.fill")
-            }.help(L10n.string("dataset.play"))
+            }.help(L10n.string("dataset.play")).disabled(browser.isScanning)
             Button { browser.step(1) } label: { Image(systemName: "chevron.right") }
                 .keyboardShortcut("]", modifiers: .command)
                 .disabled(browser.position + 1 >= browser.samples.count)
@@ -244,7 +249,7 @@ struct DatasetNavigationBar: View {
         }
         .font(.callout)
         .padding(.horizontal, 14).padding(.vertical, 9)
-        .disabled(browser.isScanning || browser.samples.isEmpty)
+        .disabled(browser.samples.isEmpty)
         .onChange(of: browser.position, initial: true) { _, value in page = "\(value + 1)" }
     }
 }

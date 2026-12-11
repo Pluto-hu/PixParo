@@ -119,3 +119,7 @@
 "workspace.preset.delete" = "Delete preset";
 
 "workspace.restore_fallback" = "When no previous state exists, open the most recent session file";
+
+"dataset.page_progress" = "Current page: %d/%d items complete";
+
+"dataset.index_progress" = "Indexing folders: %d/%d";

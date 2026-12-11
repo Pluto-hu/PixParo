@@ -57,7 +57,7 @@ In both automatic and manual comparisons, the checkbox before each item temporar
 
 ### Reordering, sidebar sizes and workspace presets
 
-Drag the handle before a source name onto the upper or lower half of another row to insert it before or after that source. Image order follows immediately; aliases, hidden items and the current sample stay attached to their sources. Drag the horizontal dividers between the folder tree, sources, matching options and sample list to change their heights. These sizes are remembered.
+Drag the handle before a source name onto the upper or lower half of another row to insert it before or after that source. Image order follows immediately; aliases, hidden items and the current sample stay attached to their sources. Drag the horizontal dividers between the folder tree, sources, matching options and sample list to change their heights. Pointer movement is measured in stationary sidebar coordinates; live sizes stay in memory during the drag and are saved when released, avoiding feedback and repeated preference writes.
 
 Matching mode, recursive scanning, extension matching, sequential browsing, viewport preservation and playback interval become defaults for new comparisons. Closing a dataset retains these preferences.
 
@@ -67,11 +67,15 @@ Normal window close or app quit flushes the latest workspace immediately. Relaun
 
 ## NFS and remote folders
 
-A shared LRU stores complete decoded images and metadata in memory, with a budget of 1/32 of physical RAM capped at 256 MiB and 128 entries. Live panes and rendering buffers are additional memory. Adjacent samples are prefetched in both directions after each committed sample. At most three file loads run concurrently, with one speculative load. No disk cache or full-dataset download is created.
+Filename indexing and decoded-image caching are separate. A session-local index is reused when reordering, hiding/showing, removing sources or changing reference/intersection/union, extension matching or sequential browsing. Adding a source indexes only the new folder; relocating a source or changing recursion builds the required new index. Explicit refresh invalidates directory indices and decoded images. Server-side filename changes therefore need a refresh.
 
-The previous group stays visible with an explicit loading/displayed-sample notice until the next group is committed together. Export is disabled during the transition; histograms compute in the background. First visits, uncached jumps, and images exceeding the budget still need remote reads.
+New indices are published source by source: the reference folder is indexed first, then sources on the current page, then the remaining folders. Available samples and their images can appear before all folders finish. The sample list remains provisional during indexing (in particular for intersection matching). First-time enumeration of an individual folder still takes time; the app never downloads the whole image dataset.
 
-Fresh hits avoid filesystem access for 30 seconds; later access checks file size and modification time. After changing files on the server, use the sidebar rescan button to clear the cache and reload immediately.
+Only images for the current source page are loaded. Each completed image is displayed immediately, while slow or failed images retain individual placeholders. Switching samples clears old pixels immediately so samples cannot be mixed. Switching pages cancels unneeded reads; off-page pixels are released from panes and retained only within the bounded image cache. Additional index results do not restart images already being read. Export waits for the current page's pending items, rather than every source page.
+
+A shared LRU stores decoded images and metadata in memory, with a budget of 1/32 of physical RAM capped at 256 MiB and 128 entries. Live panes and rendering buffers are additional memory. Once indexing and current-page loading finish, adjacent samples are prefetched only for the same source page. At most three file loads run concurrently, with one speculative load. No disk image cache or full-dataset download is created.
+
+Fresh image hits avoid filesystem access for 30 seconds; later access checks file size and modification time. After changing files on the server, use the sidebar refresh button to rebuild indices and reload images. Console diagnostics under subsystem `com.samplestride.app`, categories `dataset-index` and `dataset-loading`, record source indexing and per-image loading times. All source access remains read-only.
 
 ## Workspaces and comparison
 

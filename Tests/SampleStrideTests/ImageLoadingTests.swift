@@ -124,7 +124,7 @@ private actor TestImageReader {
     #expect(try await loader.loadImage(from: url).metadata.fileSizeBytes == 2)
 }
 
-@Test @MainActor func navigationKeepsOldGroupUntilCommitAndRefreshInvalidatesCache() async throws {
+@Test @MainActor func navigationShowsNewSamplePlaceholdersAndRefreshInvalidatesCache() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: root) }
@@ -137,18 +137,19 @@ private actor TestImageReader {
     let store = WorkspaceStore(imageLoader: loader, defaults: nil)
     store.dataset.restore(DatasetConfiguration(sources: [DatasetSource(name: "Source", path: root.path)]))
     for _ in 0..<400 {
-        if store.displayedSampleName == "1.png" { break }
+        if store.displayedSampleName == "1.png" && store.panes[0].loadedImage != nil { break }
         try await Task.sleep(for: .milliseconds(5))
     }
     #expect(store.displayedSampleName == "1.png")
-    let first = try #require(store.panes[0].loadedImage)
+    #expect(store.panes[0].loadedImage != nil)
     store.dataset.go(to: 1)
     #expect(store.isDatasetLoading)
-    #expect(store.panes[0].loadedImage?.cgImage === first.cgImage)
-    #expect(store.displayedSampleName == "1.png")
+    #expect(store.panes[0].loadedImage == nil)
+    #expect(store.panes[0].loadState == .loading)
+    #expect(store.displayedSampleName == "2.png")
     store.dataset.go(to: 2)
     for _ in 0..<400 {
-        if store.displayedSampleName == "3.png" { break }
+        if store.displayedSampleName == "3.png" && store.panes[0].loadedImage != nil { break }
         try await Task.sleep(for: .milliseconds(5))
     }
     try await Task.sleep(for: .milliseconds(250))
@@ -241,4 +242,308 @@ private actor TestImageReader {
     _ = try await latest.value
     do { _ = try await abandoned.value; Issue.record("Abandoned request must throw") } catch {}
     #expect(await reader.reads == 2)
+}
+
+/// Deterministic slow remote I/O: no wall-clock races and no real network access.
+private actor LoadingTestGate {
+    var started: [String] = []
+    var blocked: Set<String>
+    private var waiters: [UUID: (String, CheckedContinuation<Void, Error>)] = [:]
+    init(blocked: Set<String> = []) { self.blocked = blocked }
+    func wait(_ key: String) async throws {
+        started.append(key)
+        guard blocked.contains(key) else { return }
+        let token = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                if Task.isCancelled { continuation.resume(throwing: CancellationError()) }
+                else { waiters[token] = (key, continuation) }
+            }
+        } onCancel: { Task { await self.cancel(token) } }
+    }
+    private func cancel(_ token: UUID) { waiters.removeValue(forKey: token)?.1.resume(throwing: CancellationError()) }
+    func release(_ key: String) {
+        blocked.remove(key)
+        let tokens = waiters.filter { $0.value.0 == key }.map(\.key)
+        for token in tokens { waiters.removeValue(forKey: token)?.1.resume() }
+    }
+    func releaseAll() {
+        blocked.removeAll()
+        let pending = waiters.values; waiters.removeAll()
+        for (_, continuation) in pending { continuation.resume() }
+    }
+}
+
+@MainActor private func awaitLoadingCondition(_ condition: () -> Bool) async throws {
+    for _ in 0..<500 {
+        if condition() { return }
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    Issue.record("Loading condition did not complete")
+}
+
+private func syntheticSources(_ names: [String]) -> [DatasetSource] {
+    let root = "/tmp/SampleStride-loading-\(UUID())"
+    return names.map { DatasetSource(name: $0, path: root + "/" + $0) }
+}
+
+@Test @MainActor func fastImageIsDisplayedWhileAnotherImageOnTheSamePageIsStillBlocked() async throws {
+    let gate = LoadingTestGate(blocked: ["B/1.png"])
+    let cache = DatasetIndexCache(reader: { source, _ in
+        DatasetSourceListing(root: URL(fileURLWithPath: source.path), names: ["1.png"])
+    })
+    let loader = ImageLoader(reader: { url in
+        try await gate.wait(url.deletingLastPathComponent().lastPathComponent + "/" + url.lastPathComponent)
+        return imageResult(url)
+    })
+    let store = WorkspaceStore(imageLoader: loader, defaults: nil, indexCache: cache)
+    let presentation = store.presentation
+    defer { store.presentation = presentation; Task { await gate.releaseAll() } }
+    store.presentation.customGrid = false
+    store.dataset.restore(DatasetConfiguration(sources: syntheticSources(["A", "B"])))
+    try await awaitLoadingCondition { store.panes[0].loadedImage != nil && !store.dataset.isScanning }
+    #expect(store.panes[0].loadState == .ready)
+    #expect(store.panes[1].loadedImage == nil && store.panes[1].loadState == .loading)
+    #expect(store.isDatasetLoading && store.datasetPageCompleted == 1 && store.datasetPageTotal == 2)
+    await gate.release("B/1.png")
+    try await awaitLoadingCondition { !store.isDatasetLoading }
+    #expect(store.panes[1].loadState == .ready && store.datasetPageCompleted == 2)
+    store.dataset.close()
+}
+
+@Test @MainActor func currentPageLoadsLazilyAndSwitchingPagesCancelsUnneededReads() async throws {
+    let gate = LoadingTestGate(blocked: ["C/1.png"])
+    let cache = DatasetIndexCache(reader: { source, _ in
+        DatasetSourceListing(root: URL(fileURLWithPath: source.path), names: ["1.png"])
+    })
+    let loader = ImageLoader(reader: { url in
+        try await gate.wait(url.deletingLastPathComponent().lastPathComponent + "/" + url.lastPathComponent)
+        return imageResult(url)
+    })
+    let store = WorkspaceStore(imageLoader: loader, defaults: nil, indexCache: cache)
+    let presentation = store.presentation
+    defer { store.presentation = presentation; Task { await gate.releaseAll() } }
+    store.presentation.customGrid = true; store.presentation.rows = 1; store.presentation.columns = 1
+    store.dataset.restore(DatasetConfiguration(sources: syntheticSources(["A", "B", "C"])))
+    try await awaitLoadingCondition { !store.dataset.isScanning && store.panes[0].loadedImage != nil && !store.isDatasetLoading }
+    #expect(await gate.started.allSatisfy { $0 == "A/1.png" })
+    #expect(store.panes[1].loadedImage == nil && store.panes[2].loadedImage == nil)
+    store.layoutPage = 2
+    for _ in 0..<500 {
+        if await gate.started.contains("C/1.png") { break }
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(store.isDatasetLoading)
+    store.layoutPage = 1
+    try await awaitLoadingCondition { store.panes[1].loadedImage != nil && !store.isDatasetLoading }
+    #expect(store.panes[1].loadState == .ready && store.panes[2].loadedImage == nil)
+    #expect(store.panes[0].loadedImage == nil)
+    store.layoutPage = 0
+    try await awaitLoadingCondition { store.panes[0].loadedImage != nil && !store.isDatasetLoading }
+    #expect(await gate.started.filter { $0 == "A/1.png" }.count == 1)
+    await gate.release("C/1.png")
+    try await Task.sleep(for: .milliseconds(20))
+    #expect(store.panes[2].loadedImage == nil) // A cancelled page cannot publish late pixels.
+    store.layoutPage = 2
+    try await awaitLoadingCondition { store.panes[2].loadedImage != nil && !store.isDatasetLoading }
+    #expect(store.panes[2].loadState == .ready)
+    store.dataset.close()
+}
+
+@Test @MainActor func firstPageCanDisplayBeforeOtherFoldersFinishIndexingAndScanPrioritizesVisiblePage() async throws {
+    let indexGate = LoadingTestGate(blocked: ["B"])
+    let images = LoadingTestGate()
+    let cache = DatasetIndexCache(reader: { source, _ in
+        try await indexGate.wait(source.name)
+        return DatasetSourceListing(root: URL(fileURLWithPath: source.path), names: ["1.png"])
+    })
+    let loader = ImageLoader(reader: { url in
+        try await images.wait(url.deletingLastPathComponent().lastPathComponent)
+        return imageResult(url)
+    })
+    let store = WorkspaceStore(imageLoader: loader, defaults: nil, indexCache: cache)
+    let presentation = store.presentation
+    defer { store.presentation = presentation; Task { await indexGate.releaseAll() } }
+    store.presentation.customGrid = true; store.presentation.rows = 1; store.presentation.columns = 1
+    store.layoutPage = 2
+    store.dataset.restore(DatasetConfiguration(sources: syntheticSources(["A", "B", "C"])))
+    try await awaitLoadingCondition { store.panes[2].loadedImage != nil }
+    #expect(store.dataset.isScanning && !store.isDatasetLoading)
+    #expect(await indexGate.started == ["A", "C", "B"])
+    #expect(await images.started.allSatisfy { $0 == "C" })
+    await indexGate.release("B")
+    try await awaitLoadingCondition { !store.dataset.isScanning }
+    #expect(store.panes[2].loadState == .ready)
+    store.dataset.close()
+}
+
+@Test @MainActor func failedImageDoesNotDiscardOtherImagesOrKeepPageLoadingForever() async throws {
+    let cache = DatasetIndexCache(reader: { source, _ in
+        DatasetSourceListing(root: URL(fileURLWithPath: source.path), names: ["1.png"])
+    })
+    let loader = ImageLoader(reader: { url in
+        if url.deletingLastPathComponent().lastPathComponent == "B" { throw CocoaError(.fileReadNoPermission) }
+        return imageResult(url)
+    })
+    let store = WorkspaceStore(imageLoader: loader, defaults: nil, indexCache: cache)
+    let presentation = store.presentation
+    defer { store.presentation = presentation }
+    store.presentation.customGrid = false
+    store.dataset.restore(DatasetConfiguration(sources: syntheticSources(["A", "B"])))
+    try await awaitLoadingCondition { !store.dataset.isScanning && !store.isDatasetLoading }
+    #expect(store.panes[0].loadedImage != nil)
+    if case .failed = store.panes[1].loadState {} else { Issue.record("Failed image needs its own error placeholder") }
+    #expect(store.datasetPageCompleted == 2)
+    store.dataset.close()
+}
+
+@Test func directoryIndicesAreReusedForMatchingOrderVisibilityAndOnlyChangedSourcesAreScanned() async throws {
+    let cache = DatasetIndexCache(reader: { source, _ in
+        DatasetSourceListing(root: URL(fileURLWithPath: source.path), names: ["1.png", "2.jpg"])
+    })
+    var config = DatasetConfiguration(sources: syntheticSources(["A", "B"]))
+    _ = try await cache.scan(config, force: false) { _ in }
+    #expect(await cache.statistics.directoryScans == 2)
+    config.sources.reverse(); config.matching = .intersection; config.ignoreExtension = true; config.serial = true
+    _ = try await cache.scan(config, force: false) { _ in }
+    config.sources[0].isEnabled = false
+    _ = try await cache.scan(config, force: false) { _ in }
+    config.sources[0].isEnabled = true; config.sources[0].alias = "Renamed"
+    _ = try await cache.scan(config, force: false) { _ in }
+    #expect(await cache.statistics.directoryScans == 2)
+    config.sources += syntheticSources(["C"])
+    _ = try await cache.scan(config, force: false) { _ in }
+    #expect(await cache.statistics.directoryScans == 3)
+    config.sources[0].path += "/relocated"
+    _ = try await cache.scan(config, force: false) { _ in }
+    #expect(await cache.statistics.directoryScans == 4)
+    config.recursive = false
+    _ = try await cache.scan(config, force: false) { _ in }
+    #expect(await cache.statistics.directoryScans == 7)
+    _ = try await cache.scan(config, force: true) { _ in }
+    #expect(await cache.statistics.directoryScans == 10)
+}
+
+@Test @MainActor func browserSourceActionsReuseIndicesAndExplicitRefreshStillReindexes() async throws {
+    let cache = DatasetIndexCache(reader: { source, _ in
+        DatasetSourceListing(root: URL(fileURLWithPath: source.path), names: ["1.png"])
+    })
+    let browser = DatasetBrowser(defaults: nil, indexCache: cache)
+    let sources = syntheticSources(["A", "B"])
+    browser.restore(DatasetConfiguration(sources: sources))
+    try await awaitLoadingCondition { !browser.isScanning }
+    browser.move(sources[0], offset: 1)
+    try await awaitLoadingCondition { !browser.isScanning }
+    browser.setVisible(sources[0], false)
+    try await awaitLoadingCondition { !browser.isScanning }
+    browser.setVisible(sources[0], true)
+    try await awaitLoadingCondition { !browser.isScanning }
+    browser.updateOption(\.ignoreExtension, to: true)
+    try await awaitLoadingCondition { !browser.isScanning }
+    #expect(await cache.statistics.directoryScans == 2)
+    browser.rescan()
+    try await awaitLoadingCondition { !browser.isScanning }
+    #expect(await cache.statistics.directoryScans == 4)
+    browser.close()
+}
+
+@Test @MainActor func indexingErrorLeavesPartialImagesVisibleWithoutAnEndlessSpinner() async throws {
+    let cache = DatasetIndexCache(reader: { source, _ in
+        if source.name == "B" { throw CocoaError(.fileReadNoPermission) }
+        return DatasetSourceListing(root: URL(fileURLWithPath: source.path), names: ["1.png"])
+    })
+    let store = WorkspaceStore(imageLoader: ImageLoader(reader: { imageResult($0) }), defaults: nil, indexCache: cache)
+    let presentation = store.presentation
+    defer { store.presentation = presentation }
+    store.presentation.customGrid = false
+    store.dataset.restore(DatasetConfiguration(sources: syntheticSources(["A", "B"])))
+    try await awaitLoadingCondition { !store.dataset.isScanning && !store.isDatasetLoading }
+    #expect(store.panes[0].loadedImage != nil && store.dataset.errorMessage != nil)
+    if case .failed = store.panes[1].loadState {} else { Issue.record("Index error needs a completed error placeholder") }
+    store.dataset.close()
+}
+
+private actor IndexVersionProbe {
+    var calls = 0
+    let gate: LoadingTestGate
+    init(gate: LoadingTestGate) { self.gate = gate }
+    func listing(_ source: DatasetSource) async throws -> DatasetSourceListing {
+        calls += 1
+        let call = calls
+        if call == 1 { try await gate.wait("old") }
+        return DatasetSourceListing(root: URL(fileURLWithPath: source.path), names: [call == 1 ? "old.png" : "new.png"])
+    }
+}
+
+@Test func staleDirectoryScanCannotOverwriteAnExplicitRefresh() async throws {
+    let gate = LoadingTestGate(blocked: ["old"])
+    let probe = IndexVersionProbe(gate: gate)
+    let cache = DatasetIndexCache(reader: { source, _ in try await probe.listing(source) })
+    let config = DatasetConfiguration(sources: syntheticSources(["A"]))
+    let old = Task { try await cache.scan(config, force: false) { _ in } }
+    for _ in 0..<500 {
+        if await gate.started.contains("old") { break }
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    let fresh = try await cache.scan(config, force: true) { _ in }
+    #expect(fresh.result.samples.map(\.name) == ["new.png"])
+    await gate.release("old")
+    do { _ = try await old.value; Issue.record("Old scan must be rejected after refresh") } catch is CancellationError {} catch { Issue.record("Unexpected scan error: \(error)") }
+    let retained = try await cache.scan(config, force: false) { _ in }
+    #expect(retained.result.samples.map(\.name) == ["new.png"])
+    #expect(await probe.calls == 2)
+}
+
+@Test @MainActor func changingSamplesDuringIndexingIsNotOverwrittenByLaterIndexResults() async throws {
+    let gate = LoadingTestGate(blocked: ["B"])
+    let cache = DatasetIndexCache(reader: { source, _ in
+        try await gate.wait(source.name)
+        return DatasetSourceListing(root: URL(fileURLWithPath: source.path), names: ["1.png", "2.png"])
+    })
+    let store = WorkspaceStore(imageLoader: ImageLoader(reader: { imageResult($0) }), defaults: nil, indexCache: cache)
+    let presentation = store.presentation
+    defer { store.presentation = presentation; Task { await gate.releaseAll() } }
+    store.presentation.customGrid = false
+    store.dataset.restore(DatasetConfiguration(sources: syntheticSources(["A", "B"])))
+    try await awaitLoadingCondition { store.panes[0].loadedImage?.url.lastPathComponent == "1.png" }
+    #expect(store.dataset.isScanning)
+    store.dataset.go(to: 1)
+    try await awaitLoadingCondition { store.panes[0].loadedImage?.url.lastPathComponent == "2.png" }
+    #expect(store.panes[1].loadedImage == nil)
+    await gate.release("B")
+    try await awaitLoadingCondition { !store.dataset.isScanning && !store.isDatasetLoading }
+    #expect(store.dataset.current?.name == "2.png")
+    #expect(store.visiblePanes.allSatisfy { $0.loadedImage?.url.lastPathComponent == "2.png" })
+    store.dataset.close()
+}
+
+@Test @MainActor func laterFolderResultsDoNotRestartAnImageThatIsAlreadyBeingRead() async throws {
+    let indexGate = LoadingTestGate(blocked: ["B", "C"])
+    let images = LoadingTestGate(blocked: ["A"])
+    let cache = DatasetIndexCache(reader: { source, _ in
+        try await indexGate.wait(source.name)
+        return DatasetSourceListing(root: URL(fileURLWithPath: source.path), names: ["1.png"])
+    })
+    let store = WorkspaceStore(imageLoader: ImageLoader(reader: { url in
+        try await images.wait(url.deletingLastPathComponent().lastPathComponent)
+        return imageResult(url)
+    }), defaults: nil, indexCache: cache)
+    let presentation = store.presentation
+    defer { store.presentation = presentation; Task { await images.releaseAll(); await indexGate.releaseAll() } }
+    store.presentation.customGrid = false
+    store.dataset.restore(DatasetConfiguration(sources: syntheticSources(["A", "B", "C"])))
+    for _ in 0..<500 {
+        if await images.started.contains("A") { break }
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    await indexGate.release("B")
+    try await awaitLoadingCondition { store.panes[1].loadedImage != nil }
+    #expect(await images.started.filter { $0 == "A" }.count == 1)
+    await images.release("A")
+    try await awaitLoadingCondition { store.panes[0].loadedImage != nil }
+    #expect(store.dataset.isScanning && store.panes[2].loadedImage == nil)
+    await indexGate.release("C")
+    try await awaitLoadingCondition { !store.dataset.isScanning && !store.isDatasetLoading }
+    #expect(await images.started.filter { $0 == "A" }.count == 1)
+    store.dataset.close()
 }

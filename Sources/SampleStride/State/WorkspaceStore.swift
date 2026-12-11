@@ -47,6 +47,7 @@ final class WorkspaceStore {
     var presentation = PresentationSettings.load() {
         didSet {
             presentation.save()
+            scheduleDatasetPageLoad()
             if presentation.rows != oldValue.rows || presentation.columns != oldValue.columns || presentation.customGrid != oldValue.customGrid { layoutPage = 0 }
             scheduleWorkspaceSnapshotSave()
         }
@@ -147,7 +148,7 @@ final class WorkspaceStore {
     func clearMagnifierRegions() { magnifierRegions.removeAll(); selectMagnifierRegion(nil) }
 
     var layoutPage = 0 {
-        didSet { if layoutPage != oldValue { clearSelection(); scheduleWorkspaceSnapshotSave() } }
+        didSet { if layoutPage != oldValue { clearSelection(); scheduleWorkspaceSnapshotSave(); scheduleDatasetPageLoad() } }
     }
     var highlightRect: CGRect?
     var showInspector = true { didSet { scheduleWorkspaceSnapshotSave() } }
@@ -196,12 +197,22 @@ final class WorkspaceStore {
     let dataset: DatasetBrowser
     @ObservationIgnored private let defaults: UserDefaults?
     private(set) var workspacePresets: [SavedWorkspacePreset] = []
-    private var datasetLoadTask: Task<Void, Never>?
+    private var datasetPaneLoadTasks: [Int: Task<Void, Never>] = [:]
+    private var datasetPendingPaths: [Int: String] = [:]
+    private var datasetWorkingSetTask: Task<Void, Never>?
+    private var datasetPrefetchedPage: DatasetPageSignature?
     private var datasetPrefetchTask: Task<Void, Never>?
     private var datasetCacheResetTask: Task<Void, Never>?
     private var datasetIndexRevision: UUID?
     private var displayedDatasetPaneCount: Int?
     private var displayedDatasetSourceIDs: [UUID] = []
+    private var displayedDatasetSampleID: String?
+    private var datasetPageSignature: DatasetPageSignature?
+    private var datasetPageJobID = UUID()
+    private var datasetSamplePaths: [UUID: String] = [:]
+    private var datasetPageRequestScheduled = false
+    private(set) var datasetPageCompleted = 0
+    private(set) var datasetPageTotal = 0
     private(set) var isDatasetLoading = false
     private(set) var displayedSampleName: String?
     private var histogramTask: Task<Void, Never>?
@@ -229,9 +240,9 @@ final class WorkspaceStore {
     private var pendingAdjustments: ComparisonAdjustments?
     private var isAdjustmentCommitScheduled = false
 
-    init(imageLoader: ImageLoader = .shared, defaults: UserDefaults? = .standard) {
+    init(imageLoader: ImageLoader = .shared, defaults: UserDefaults? = .standard, indexCache: DatasetIndexCache = DatasetIndexCache()) {
         self.defaults = defaults
-        self.dataset = DatasetBrowser(defaults: defaults)
+        self.dataset = DatasetBrowser(defaults: defaults, indexCache: indexCache)
         self.workspacePresets = WorkspacePresetStore.load(from: defaults)
         self.imageLoader = imageLoader
         panes = (0..<6).map { ImagePaneState(slot: $0) }
@@ -248,6 +259,14 @@ final class WorkspaceStore {
         adjustments = initial
         installBypassKeyMonitor()
         dataset.onSelection = { [weak self] in self?.loadDatasetSample() }
+        dataset.preferredSourceIDs = { [weak self] in
+            guard let self else { return [] }
+            let sources = self.dataset.activeSources
+            let geometry = PresentationGeometry(settings: self.presentation, paneCount: sources.count,
+                presetColumns: ComparisonLayout.bestFit(forPaneCount: sources.count).columnCount,
+                viewportWidth: max(self.comparisonCanvasSize.width, 1), imageAspect: 4.0 / 3.0)
+            return sources[geometry.range(page: self.layoutPage, paneCount: sources.count)].map(\.id)
+        }
         dataset.onConfiguration = { [weak self] in
             self?.refreshDatasetTitles()
             self?.scheduleWorkspaceSnapshotSave()
@@ -1338,14 +1357,13 @@ final class WorkspaceStore {
         }
     }
 
-    private func applyAdjustmentsToLoadedPanes(preview: Bool = false) {
+    private func applyAdjustmentsToLoadedPanes(preview: Bool = false, only paneIDs: Set<UUID>? = nil) {
         let currentAdjustments = adjustments
         let bypass = temporaryBypassPreview || currentAdjustments.inspector.bypassAllAdjustments
         let twoPaneMode = layout == .two && currentAdjustments.compareMode.mode.requiresTwoPanes
         let loadedPanes = visiblePanes.compactMap { pane -> (ImagePaneState, LoadedImage)? in
-            guard let loadedImage = pane.loadedImage else {
-                return nil
-            }
+            guard paneIDs == nil || paneIDs!.contains(pane.id) || twoPaneMode,
+                  let loadedImage = pane.loadedImage else { return nil }
             return (pane, loadedImage)
         }
 
@@ -1988,14 +2006,10 @@ extension WorkspaceStore {
         return configuration
     }
 
-    /// Keep the displayed group intact until every requested pane has finished.
+    /// Switch sample slots immediately, then publish each current-page image independently.
     private func loadDatasetSample() {
-        datasetLoadTask?.cancel()
-        datasetPrefetchTask?.cancel()
-        datasetRevision = UUID()
-        let revision = datasetRevision
-        clearMagnifierRegions()
-        if datasetIndexRevision != dataset.indexRevision {
+        let invalidated = datasetIndexRevision != dataset.indexRevision
+        if invalidated {
             datasetIndexRevision = dataset.indexRevision
             let previousReset = datasetCacheResetTask
             datasetCacheResetTask = Task { [imageLoader] in
@@ -2004,84 +2018,211 @@ extension WorkspaceStore {
             }
         }
         persistOpticsForActivePane()
-        ensureDatasetPaneCapacity(dataset.configuration.serial ? min(1, dataset.activeSources.count) : dataset.activeSources.count)
-        var viewports = dataset.configuration.viewports ?? panes.map(\.viewport)
-        let preserveViewport = dataset.configuration.preserveViewport || dataset.configuration.viewports != nil
+        let sources = dataset.activeSources
+        ensureDatasetPaneCapacity(dataset.configuration.serial ? min(1, sources.count) : sources.count)
+        let viewports = dataset.configuration.viewports ?? panes.map(\.viewport)
+        let preserve = dataset.configuration.preserveViewport || dataset.configuration.viewports != nil
         guard dataset.isActive else {
-            isDatasetLoading = false
-            displayedSampleName = nil
-            displayedDatasetPaneCount = nil
-            displayedDatasetSourceIDs = []
-            clearDatasetPanes(viewports: viewports, preserve: preserveViewport)
+            cancelDatasetPageLoad()
+            datasetSamplePaths = [:]; displayedDatasetSampleID = nil
+            displayedSampleName = nil; displayedDatasetPaneCount = nil; displayedDatasetSourceIDs = []
+            isDatasetLoading = false; datasetPageCompleted = 0; datasetPageTotal = 0
+            clearDatasetPanes(viewports: viewports, preserve: preserve)
             scheduleWorkspaceSnapshotSave()
             return
         }
-        let sources = dataset.activeSources
-        reconcileDatasetSources(sources)
-        viewports = dataset.configuration.viewports ?? panes.map(\.viewport)
         guard let sample = dataset.current else {
-            isDatasetLoading = dataset.isScanning && !sources.isEmpty
-            if !dataset.isScanning {
-                displayedSampleName = nil
-                displayedDatasetPaneCount = dataset.configuration.serial ? min(1, sources.count) : sources.count
-                displayedDatasetSourceIDs = Array(sources.prefix(displayedDatasetPaneCount ?? 0)).map(\.id)
-                clearDatasetPanes(viewports: viewports, preserve: preserveViewport)
-                refreshDatasetTitles()
-                for pane in visiblePanes { pane.loadState = .missing(L10n.string("dataset.no_samples")) }
+            cancelDatasetPageLoad()
+            reconcileDatasetSources(sources)
+            if invalidated || !dataset.isScanning {
+                clearDatasetPanes(viewports: viewports, preserve: preserve)
+                displayedDatasetSampleID = nil; displayedSampleName = nil; datasetSamplePaths = [:]
             }
+            displayedDatasetPaneCount = dataset.configuration.serial ? min(1, sources.count) : sources.count
+            displayedDatasetSourceIDs = Array(sources.prefix(displayedDatasetPaneCount ?? 0)).map(\.id)
+            refreshDatasetTitles()
+            for pane in visiblePanes where pane.loadedImage == nil {
+                pane.loadState = dataset.isScanning ? .loading : .missing(L10n.string("dataset.no_samples"))
+            }
+            isDatasetLoading = dataset.isScanning && !sources.isEmpty
             statusMessage = L10n.string(sources.isEmpty ? "dataset.source.all_hidden" : (dataset.isScanning ? "dataset.scanning" : "dataset.no_samples"))
             return
         }
         let displaying = dataset.configuration.serial ? sources.filter { sample.paths[$0.id] != nil } : sources
-        let requests = displaying.enumerated().compactMap { slot, source -> (Int, URL)? in
-            sample.paths[source.id].map { (slot, URL(fileURLWithPath: $0)) }
-        }
-        isDatasetLoading = true
-        statusMessage = L10n.string("dataset.loading_sample", sample.name)
-        let reset = datasetCacheResetTask
-        datasetLoadTask = Task { [weak self, imageLoader] in
-            await reset?.value
-            guard !Task.isCancelled else { return }
-            await imageLoader.setWorkingSet(requests.map { $0.1 })
-            let results = await withTaskGroup(of: DatasetImageResult.self, returning: [DatasetImageResult].self) { group in
-                for (slot, url) in requests {
-                    group.addTask {
-                        do {
-                            let image = try await imageLoader.loadImage(from: url)
-                            try Task.checkCancellation()
-                            return DatasetImageResult(slot: slot, image: image, error: nil)
-                        } catch { return DatasetImageResult(slot: slot, image: nil, error: error.localizedDescription) }
+        let ids = displaying.map(\.id)
+        let sameSample = displayedDatasetSampleID == sample.id && !invalidated
+        if !sameSample || ids != displayedDatasetSourceIDs {
+            cancelDatasetPageLoad()
+            let retained = Dictionary(uniqueKeysWithValues: displayedDatasetSourceIDs.enumerated().map { slot, id in
+                let pane = panes[slot]
+                return (id, (pane.loadedImage, pane.renderedCGImage, pane.viewport, pane.loadState))
+            })
+            clearDatasetPanes(viewports: viewports, preserve: preserve)
+            displayedDatasetPaneCount = displaying.count
+            displayedDatasetSourceIDs = ids
+            displayedDatasetSampleID = sample.id
+            layout = ComparisonLayout.bestFit(forPaneCount: displaying.count)
+            if sameSample {
+                for (slot, source) in displaying.enumerated() {
+                    guard let saved = retained[source.id] else { continue }
+                    panes[slot].viewport = saved.2
+                    if saved.0?.url.path == sample.paths[source.id] {
+                        panes[slot].loadedImage = saved.0; panes[slot].renderedCGImage = saved.1
+                        panes[slot].loadState = saved.3
                     }
                 }
-                var results: [DatasetImageResult] = []
-                for await result in group { results.append(result) }
-                return results
             }
-            guard let self, !Task.isCancelled, self.datasetRevision == revision else { return }
-            self.dataset.configuration.viewports = nil
-            self.clearDatasetPanes(viewports: viewports, preserve: preserveViewport)
-            self.displayedDatasetPaneCount = displaying.count
-            self.displayedDatasetSourceIDs = displaying.map(\.id)
-            self.layout = ComparisonLayout.bestFit(forPaneCount: displaying.count)
-            for (slot, source) in displaying.enumerated() {
-                self.panes[slot].sourceName = self.dataset.configuration.sources.first(where: { $0.id == source.id })?.displayName ?? source.displayName
-                self.panes[slot].loadState = .missing(L10n.string("dataset.missing", sample.name))
+            dataset.configuration.viewports = nil
+        }
+        datasetSamplePaths = sample.paths
+        displayedSampleName = sample.name
+        refreshDatasetTitles()
+        for (slot, source) in displaying.enumerated() {
+            let pane = panes[slot]
+            if let loaded = pane.loadedImage, loaded.url.path != sample.paths[source.id] {
+                pane.loadToken = UUID(); pane.adjustmentRevision += 1
+                pane.loadedImage = nil; pane.renderedCGImage = nil
+                adjustedImageCache.removeValue(forKey: pane.id); pane.loadState = .empty
             }
-            for result in results {
-                let pane = self.panes[result.slot]
-                if let image = result.image {
-                    pane.loadedImage = image
-                    pane.renderedCGImage = image.cgImage
-                    pane.loadState = .ready
-                } else { pane.loadState = .failed(result.error ?? L10n.string("dataset.offline")) }
+            if sample.paths[source.id] == nil {
+                if dataset.indexedSourceIDs.contains(source.id) {
+                    pane.loadState = .missing(L10n.string("dataset.missing", sample.name))
+                } else if !dataset.isScanning {
+                    pane.loadState = .failed(dataset.errorMessage ?? L10n.string("dataset.offline"))
+                }
             }
-            self.displayedSampleName = sample.name
-            self.isDatasetLoading = false
-            self.loadOpticsForActivePane()
-            self.applyAdjustmentsToLoadedPanes()
-            self.statusMessage = L10n.string("dataset.current_sample", self.dataset.position + 1, self.dataset.samples.count, sample.name)
-            self.scheduleWorkspaceSnapshotSave()
-            self.prefetchDatasetNeighbors()
+        }
+        loadDatasetCurrentPage()
+    }
+
+    private func cancelDatasetPageLoad() {
+        datasetPaneLoadTasks.values.forEach { $0.cancel() }
+        datasetPaneLoadTasks.removeAll(); datasetPendingPaths.removeAll()
+        datasetPrefetchedPage = nil
+        datasetPrefetchTask?.cancel(); datasetPrefetchTask = nil
+        datasetPageJobID = UUID(); datasetPageSignature = nil
+        datasetRevision = UUID()
+        for pane in panes where pane.loadedImage == nil && pane.loadState == .loading { pane.loadState = .empty }
+    }
+
+    private func scheduleDatasetPageLoad() {
+        guard dataset.isActive, !datasetPageRequestScheduled else { return }
+        datasetPageRequestScheduled = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.datasetPageRequestScheduled = false
+            self.loadDatasetCurrentPage()
+        }
+    }
+
+    private func datasetPageSlots() -> Range<Int> {
+        let geometry = presentationGeometry(viewportWidth: max(comparisonCanvasSize.width, 1))
+        return geometry.range(page: layoutPage, paneCount: visiblePanes.count)
+    }
+
+    private func loadDatasetCurrentPage() {
+        guard dataset.isActive, let sample = dataset.current, displayedDatasetSampleID == sample.id else { return }
+        let slots = datasetPageSlots()
+        let signature = DatasetPageSignature(sampleID: sample.id, slots: Array(slots),
+            sourceIDs: slots.map { displayedDatasetSourceIDs[$0] },
+            paths: slots.map { datasetSamplePaths[displayedDatasetSourceIDs[$0]] })
+        if datasetPageSignature == signature { updateDatasetPageProgress(); return }
+        let samePage = datasetPageSignature.map {
+            $0.sampleID == signature.sampleID && $0.slots == signature.slots && $0.sourceIDs == signature.sourceIDs
+        } ?? false
+        let previousPaths = Dictionary(uniqueKeysWithValues: (datasetPageSignature?.slots ?? []).enumerated().map { offset, slot in
+            (slot, datasetPageSignature!.paths[offset])
+        })
+        if !samePage {
+            cancelDatasetPageLoad()
+            // Only the bounded LRU retains off-page pixels, not permanent pane references.
+            for (slot, pane) in panes.enumerated() where !slots.contains(slot) && pane.loadedImage != nil {
+                pane.loadToken = UUID(); pane.adjustmentRevision += 1
+                pane.loadedImage = nil; pane.renderedCGImage = nil; pane.loadState = .empty
+                adjustedImageCache.removeValue(forKey: pane.id)
+            }
+        }
+        datasetPageSignature = signature
+        let job = datasetPageJobID, revision = datasetRevision
+        let workingSet = slots.compactMap { datasetSamplePaths[displayedDatasetSourceIDs[$0]].map { URL(fileURLWithPath: $0) } }
+        let reset = datasetCacheResetTask, previousWorkingSet = datasetWorkingSetTask
+        let workingSetTask = Task { [imageLoader] in
+            await previousWorkingSet?.value
+            await reset?.value
+            await imageLoader.setWorkingSet(workingSet)
+        }
+        datasetWorkingSetTask = workingSetTask
+        for slot in slots {
+            let sourceID = displayedDatasetSourceIDs[slot], pane = panes[slot]
+            let path = datasetSamplePaths[sourceID]
+            if let pending = datasetPendingPaths[slot], pending != path {
+                datasetPaneLoadTasks.removeValue(forKey: slot)?.cancel()
+                datasetPendingPaths.removeValue(forKey: slot)
+                pane.loadToken = UUID()
+            }
+            guard let path else {
+                if dataset.indexedSourceIDs.contains(sourceID) {
+                    pane.loadState = .missing(L10n.string("dataset.missing", sample.name))
+                } else { pane.loadState = dataset.isScanning ? .loading : .failed(dataset.errorMessage ?? L10n.string("dataset.offline")) }
+                continue
+            }
+            guard pane.loadedImage?.url.path != path, datasetPendingPaths[slot] != path else { continue }
+            if samePage, previousPaths[slot] == path, case .failed = pane.loadState { continue }
+            pane.loadState = .loading
+            pane.loadToken = UUID()
+            let token = pane.loadToken, url = URL(fileURLWithPath: path)
+            datasetPendingPaths[slot] = path
+            datasetPaneLoadTasks[slot] = Task { [weak self, imageLoader] in
+                await workingSetTask.value
+                guard !Task.isCancelled else { return }
+                let started = ProcessInfo.processInfo.systemUptime
+                let result: Result<LoadedImage, Error>
+                do {
+                    let image = try await imageLoader.loadImage(from: url)
+                    try Task.checkCancellation()
+                    result = .success(image)
+                } catch { result = .failure(error) }
+                guard let self, !Task.isCancelled, self.datasetRevision == revision,
+                      self.datasetPageJobID == job, self.dataset.current?.id == sample.id,
+                      pane.loadToken == token, self.datasetSamplePaths[sourceID] == path else { return }
+                self.datasetPaneLoadTasks.removeValue(forKey: slot)
+                self.datasetPendingPaths.removeValue(forKey: slot)
+                switch result {
+                case .success(let image):
+                    DatasetLoadingDiagnostics.image(slot: slot, elapsed: ProcessInfo.processInfo.systemUptime - started)
+                    pane.loadedImage = image; pane.renderedCGImage = image.cgImage; pane.loadState = .ready
+                    if self.linkMode == .synced, self.magnifierRegions[pane.id] == nil,
+                       let regions = self.visiblePanes.compactMap({ self.magnifierRegions[$0.id] }).first {
+                        self.magnifierRegions[pane.id] = regions
+                    }
+                    if self.activePane?.loadedImage == nil { self.activePaneID = pane.id }
+                    if self.activePaneID == pane.id { self.loadOpticsForActivePane() }
+                    self.applyAdjustmentsToLoadedPanes(only: [pane.id])
+                case .failure(let error): pane.loadState = .failed(error.localizedDescription)
+                }
+                self.updateDatasetPageProgress()
+                self.scheduleWorkspaceSnapshotSave()
+            }
+        }
+        updateDatasetPageProgress()
+    }
+
+    private func updateDatasetPageProgress() {
+        let slots = datasetPageSlots()
+        datasetPageTotal = slots.count
+        datasetPageCompleted = slots.filter { slot in
+            let pane = panes[slot]
+            return pane.loadState != .loading && (pane.loadedImage != nil || dataset.indexedSourceIDs.contains(displayedDatasetSourceIDs[slot]) || !dataset.isScanning)
+        }.count
+        isDatasetLoading = datasetPageCompleted < datasetPageTotal
+        if isDatasetLoading {
+            statusMessage = L10n.string("dataset.page_progress", datasetPageCompleted, datasetPageTotal)
+        } else if let sample = dataset.current {
+            statusMessage = L10n.string("dataset.current_sample", dataset.position + 1, dataset.samples.count, sample.name)
+        }
+        if !isDatasetLoading, !dataset.isScanning, let signature = datasetPageSignature, datasetPrefetchedPage != signature {
+            datasetPrefetchedPage = signature
+            prefetchDatasetNeighbors()
         }
     }
 
@@ -2147,7 +2288,8 @@ extension WorkspaceStore {
     private func prefetchDatasetNeighbors() {
         let position = dataset.position
         let samples = dataset.samples
-        let sources = dataset.activeSources
+        let ids = Set(datasetPageSlots().map { displayedDatasetSourceIDs[$0] })
+        let sources = dataset.activeSources.filter { ids.contains($0.id) }
         let urls = [position + 1, position - 1].filter { samples.indices.contains($0) }.flatMap { index in
             sources.compactMap { source in samples[index].paths[source.id].map { URL(fileURLWithPath: $0) } }
         }
@@ -2160,10 +2302,11 @@ extension WorkspaceStore {
 
 }
 
-private struct DatasetImageResult: Sendable {
-    let slot: Int
-    let image: LoadedImage?
-    let error: String?
+private struct DatasetPageSignature: Equatable {
+    var sampleID: String
+    var slots: [Int]
+    var sourceIDs: [UUID]
+    var paths: [String?]
 }
 
 

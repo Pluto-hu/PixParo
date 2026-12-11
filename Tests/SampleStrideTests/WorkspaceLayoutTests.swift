@@ -134,3 +134,23 @@ private struct MeasuredColumn: View {
         }
     }
 }
+
+@Test func sidebarDragFollowsPointerOneToOneWithoutAccumulatedLayoutFeedback() {
+    let initial = DatasetSidebarSizing(tree: 140, sources: 200, settings: 160).fitted(height: 1000, showsTree: true)
+    for section in [DatasetSidebarResizeSession.Section.tree, .sources, .settings] {
+        let drag = DatasetSidebarResizeSession(baseline: initial, originY: 400, section: section)
+        for movement in [1.0, 5, 20, 60, 15, -20, 0] {
+            let result = drag.sizing(at: 400 + movement, height: 1000, showsTree: true)
+            switch section {
+            case .tree: #expect(result.tree == initial.tree + movement)
+            case .sources: #expect(result.sources == initial.sources + movement)
+            case .settings: #expect(result.settings == initial.settings + movement)
+            }
+            // Repeated layout passes at the same global pointer location cannot drift.
+            for _ in 0..<20 { #expect(drag.sizing(at: 400 + movement, height: 1000, showsTree: true) == result) }
+        }
+        #expect(drag.sizing(at: 400, height: 1000, showsTree: true) == initial)
+        let clamped = drag.sizing(at: 100000, height: 560, showsTree: true)
+        #expect(clamped.tree + clamped.sources + clamped.settings <= 560 - 21 - 90 + 0.001)
+    }
+}

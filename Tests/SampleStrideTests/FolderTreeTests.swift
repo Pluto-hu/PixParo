@@ -171,7 +171,11 @@ private struct FolderFixture {
 @Test @MainActor func folderComparisonKeepsSlotsAndClearsRemovedImagesAndMagnifiers() async throws {
     let fixture = try FolderFixture(); defer { fixture.remove() }
     for path in ["A/1.png", "B/1.png"] { try fixture.file(path, validImage: true) }
-    let store = WorkspaceStore(imageLoader: ImageLoader(), defaults: nil); store.dataset.setFolderBrowserRoot(fixture.root.path)
+    let store = WorkspaceStore(imageLoader: ImageLoader(), defaults: nil)
+    let originalPresentation = store.presentation
+    defer { store.presentation = originalPresentation }
+    store.presentation = PresentationSettings()
+    store.dataset.setFolderBrowserRoot(fixture.root.path)
     store.dataset.addComparisonFolder(fixture.root.appendingPathComponent("A"))
     try await finishImageIndex(store.dataset)
     for _ in 0..<500 {
@@ -241,6 +245,9 @@ private struct FolderFixture {
     let fixture = try FolderFixture(); defer { fixture.remove() }
     try fixture.file("A/1.png", validImage: true); try fixture.file("B/1.png", validImage: true)
     let store = WorkspaceStore(imageLoader: ImageLoader(), defaults: nil)
+    let originalPresentation = store.presentation
+    defer { store.presentation = originalPresentation }
+    store.presentation = PresentationSettings()
     let a = DatasetSource(name: "A", path: fixture.root.appendingPathComponent("A").path)
     let b = DatasetSource(name: "B", path: fixture.root.appendingPathComponent("B").path)
     // Automatic/manual sources use the same controls, with no folder browser required.
@@ -310,6 +317,7 @@ private struct FolderFixture {
     let store = WorkspaceStore(imageLoader: ImageLoader(), defaults: nil)
     let originalPresentation = store.presentation
     defer { store.presentation = originalPresentation }
+    store.presentation = PresentationSettings()
     store.dataset.restore(DatasetConfiguration(sources: sources))
     try await finishComparisonLoad(store)
     #expect(store.dataset.errorMessage == nil)
@@ -356,6 +364,9 @@ private struct FolderFixture {
     }
     sources[1].isEnabled = false
     let store = WorkspaceStore(imageLoader: ImageLoader(), defaults: nil)
+    let originalPresentation = store.presentation
+    defer { store.presentation = originalPresentation }
+    store.presentation = PresentationSettings()
     store.dataset.restore(DatasetConfiguration(sources: sources, matching: .union, currentKey: "2.png"))
     try await finishComparisonLoad(store)
     let lastImage = try #require(store.panes[1].loadedImage?.cgImage)

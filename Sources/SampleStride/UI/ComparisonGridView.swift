@@ -48,9 +48,9 @@ struct ComparisonGridView: View {
                     HStack {
                         ProgressView().controlSize(.small)
                         Text(L10n.string("dataset.loading_sample", store.dataset.current?.name ?? "…"))
-                        if let name = store.displayedSampleName {
-                            Text(L10n.string("dataset.still_displaying", name)).foregroundStyle(.secondary)
-                        }
+                        if store.dataset.current != nil {
+                            Text(L10n.string("dataset.page_progress", store.datasetPageCompleted, store.datasetPageTotal)).foregroundStyle(.secondary)
+                        } else { Text(L10n.string("dataset.scanning")).foregroundStyle(.secondary) }
                     }
                     .font(.callout).padding(10).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8)).padding(8)
                 }

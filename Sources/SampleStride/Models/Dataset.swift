@@ -68,44 +68,59 @@ enum DatasetScanner {
     }
 
     static func scan(_ config: DatasetConfiguration) throws -> DatasetScanResult {
-        let sources = config.activeSources
+        var listings: [UUID: DatasetSourceListing] = [:]
+        for source in config.activeSources {
+            listings[source.id] = try list(source, recursive: config.recursive)
+        }
+        return try assemble(config, listings: listings)
+    }
+
+    /// Enumerate once. Matching options, visibility and order do not change a listing.
+    static func list(_ source: DatasetSource, recursive: Bool) throws -> DatasetSourceListing {
+        try Task.checkCancellation()
+        let root = URL(fileURLWithPath: source.path, isDirectory: true).resolvingSymlinksInPath()
+        if let files = source.files { return DatasetSourceListing(root: root, names: files) }
         let manager = FileManager.default
+        var isDirectory: ObjCBool = false
+        guard manager.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            return DatasetSourceListing(root: root, names: [], offline: true)
+        }
+        var names: [String] = [], issues: [String] = []
+        let options: FileManager.DirectoryEnumerationOptions = recursive
+            ? [.skipsHiddenFiles, .skipsPackageDescendants]
+            : [.skipsHiddenFiles, .skipsPackageDescendants, .skipsSubdirectoryDescendants]
+        guard let enumerator = manager.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey], options: options, errorHandler: { url, error in
+            issues.append("\(url.lastPathComponent): \(error.localizedDescription)")
+            return true
+        }) else { return DatasetSourceListing(root: root, names: [], offline: true) }
+        let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
+        for case let file as URL in enumerator {
+            try Task.checkCancellation()
+            // Foundation does not traverse symbolic directory links; image links are skipped too.
+            guard extensions.contains(file.pathExtension.lowercased()) else { continue }
+            let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true else { continue }
+            // The root is already resolved. Resolving each file again caused extra NFS metadata calls.
+            let path = file.standardizedFileURL.path
+            guard path.hasPrefix(prefix) else { continue }
+            names.append(String(path.dropFirst(prefix.count)))
+        }
+        names.sort(by: naturalOrder)
+        return DatasetSourceListing(root: root, names: names, issues: issues)
+    }
+
+    /// Pure filename matching. Only indexed sources participate in provisional results.
+    static func assemble(_ config: DatasetConfiguration, listings: [UUID: DatasetSourceListing]) throws -> DatasetScanResult {
+        let sources = config.activeSources.filter { listings[$0.id] != nil }
         var indices: [UUID: [String: String]] = [:]
         var orders: [UUID: [String]] = [:]
         var issues: [String] = []
         for source in sources {
             try Task.checkCancellation()
-            let root = URL(fileURLWithPath: source.path, isDirectory: true).resolvingSymlinksInPath()
-            var names: [String] = []
-            if let files = source.files {
-                names = files
-            } else {
-                let options: FileManager.DirectoryEnumerationOptions = config.recursive
-                    ? [.skipsHiddenFiles, .skipsPackageDescendants]
-                    : [.skipsHiddenFiles, .skipsPackageDescendants, .skipsSubdirectoryDescendants]
-                var isDirectory: ObjCBool = false
-                guard manager.fileExists(atPath: root.path, isDirectory: &isDirectory), isDirectory.boolValue else {
-                    issues.append("\(source.name): \(L10n.string("dataset.offline"))")
-                    indices[source.id] = [:]
-                    orders[source.id] = []
-                    continue
-                }
-                guard let enumerator = manager.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey], options: options, errorHandler: { url, error in
-                    issues.append("\(url.lastPathComponent): \(error.localizedDescription)")
-                    return true
-                }) else { continue }
-                for case let file as URL in enumerator {
-                    try Task.checkCancellation()
-                    guard extensions.contains(file.pathExtension.lowercased()) else { continue }
-                    let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-                    guard values.isRegularFile == true, values.isSymbolicLink != true else { continue }
-                    let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
-                    let path = file.resolvingSymlinksInPath().path
-                    guard path.hasPrefix(prefix) else { continue }
-                    names.append(String(path.dropFirst(prefix.count)))
-                }
-                names.sort(by: naturalOrder)
-            }
+            guard let listing = listings[source.id] else { continue }
+            let root = listing.root, names = listing.names
+            issues += listing.issues
+            if listing.offline { issues.append("\(source.name): \(L10n.string("dataset.offline"))") }
             var index: [String: String] = [:]
             var keys: [String] = []
             var ambiguous: Set<String> = []

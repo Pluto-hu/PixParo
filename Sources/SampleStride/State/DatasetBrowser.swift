@@ -16,6 +16,9 @@ final class DatasetBrowser {
     private(set) var counts: [UUID: Int] = [:]
     private(set) var issues: [String] = []
     private(set) var isScanning = false
+    private(set) var indexedSourceIDs: Set<UUID> = []
+    let indexCache: DatasetIndexCache
+    @ObservationIgnored var preferredSourceIDs: (@MainActor () -> [UUID])?
     private(set) var isPlaying = false
     private(set) var position = 0
     private(set) var indexRevision = UUID()
@@ -34,13 +37,21 @@ final class DatasetBrowser {
 
     @ObservationIgnored private let defaults: UserDefaults?
 
-    init(defaults: UserDefaults? = .standard) {
+    init(defaults: UserDefaults? = .standard, indexCache: DatasetIndexCache = DatasetIndexCache()) {
+        self.indexCache = indexCache
         self.defaults = defaults
         configuration = DatasetBrowsingPreferences.load(from: defaults)?.applying() ?? DatasetConfiguration()
     }
 
     func newConfiguration() -> DatasetConfiguration {
         DatasetBrowsingPreferences.load(from: defaults)?.applying() ?? DatasetConfiguration()
+    }
+
+    /// Only user edits trigger a rebuild; restoring a workspace must not trigger UI change observers.
+    func updateOption<Value: Equatable>(_ keyPath: WritableKeyPath<DatasetConfiguration, Value>, to value: Value, rebuild: Bool = true) {
+        guard configuration[keyPath: keyPath] != value else { return }
+        configuration[keyPath: keyPath] = value
+        if rebuild { rebuildMatching() }
     }
 
     func reorderSource(_ id: UUID, relativeTo targetID: UUID, after: Bool) {
@@ -155,7 +166,7 @@ final class DatasetBrowser {
         let known = Set(configuration.sources.map(\.path))
         let urls = panel.urls.filter { !known.contains($0.path) }
         configuration.sources += urls.map { DatasetSource(name: $0.lastPathComponent, path: $0.path) }
-        rescan()
+        rescan(invalidateImages: false)
     }
 
     func relocate(_ source: DatasetSource) {
@@ -165,7 +176,7 @@ final class DatasetBrowser {
         guard panel.runModal() == .OK, let url = panel.url,
               let index = configuration.sources.firstIndex(where: { $0.id == source.id }) else { return }
         configuration.sources[index].path = url.path
-        rescan()
+        rescan(invalidateImages: false)
     }
 
     func setVisible(_ source: DatasetSource, _ visible: Bool) {
@@ -204,10 +215,11 @@ final class DatasetBrowser {
         configuration.interval = min(max(config.interval.isFinite ? config.interval : 1, 0.1), 60)
         search = ""
         showSidebar = true
-        rescan()
+        rescan(invalidateImages: false)
     }
 
     func rescan() { rescan(invalidateImages: true) }
+    func rebuildMatching() { rescan(invalidateImages: false) }
 
     private func rescan(invalidateImages: Bool) {
         stop()
@@ -216,24 +228,22 @@ final class DatasetBrowser {
         if invalidateImages { indexRevision = UUID() }
         let revision = scanRevision
         let config = configuration
+        errorMessage = nil
         isScanning = !config.sources.isEmpty
         samples = []
         counts = [:]
         issues = []
         onSelection?() // Immediately invalidate the previous sample and its pending renders.
         guard !config.sources.isEmpty else { return }
-        scanTask = Task { [weak self] in
-            let worker = Task.detached(priority: .userInitiated) { try DatasetScanner.scan(config) }
+        indexedSourceIDs = []
+        let preferred = preferredSourceIDs?() ?? []
+        scanTask = Task { [weak self, indexCache] in
             do {
-                let result = try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
+                let result = try await indexCache.scan(config, force: invalidateImages, preferred: preferred) { [weak self] partial in
+                    await self?.publishIndex(partial, revision: revision, preferredKey: config.currentKey, complete: false)
+                }
                 guard let self, !Task.isCancelled, self.scanRevision == revision else { return }
-                self.samples = result.samples
-                self.counts = result.counts
-                self.issues = result.issues
-                self.position = config.currentKey.flatMap { key in result.samples.firstIndex(where: { $0.id == key }) } ?? 0
-                if let current = self.current { self.configuration.currentKey = current.id }
-                self.isScanning = false
-                self.onSelection?()
+                self.publishIndex(result, revision: revision, preferredKey: config.currentKey, complete: true)
             } catch {
                 guard let self, !Task.isCancelled, self.scanRevision == revision else { return }
                 self.isScanning = false
@@ -243,13 +253,25 @@ final class DatasetBrowser {
         }
     }
 
+    private func publishIndex(_ progress: DatasetIndexProgress, revision: UUID, preferredKey: String?, complete: Bool) {
+        guard scanRevision == revision, !Task.isCancelled else { return }
+        samples = progress.result.samples
+        counts = progress.result.counts
+        issues = progress.result.issues
+        indexedSourceIDs = progress.indexedSourceIDs
+        position = (configuration.currentKey ?? preferredKey).flatMap { key in samples.firstIndex(where: { $0.id == key }) } ?? 0
+        if complete, let current { configuration.currentKey = current.id }
+        isScanning = !complete
+        onSelection?()
+    }
+
     func select(_ key: String) {
         guard let index = samples.firstIndex(where: { $0.id == key }) else { return }
         go(to: index)
     }
 
     func go(to index: Int) {
-        guard !isScanning, samples.indices.contains(index) else { return }
+        guard samples.indices.contains(index) else { return }
         position = index
         configuration.currentKey = current?.id
         onSelection?()
@@ -288,7 +310,7 @@ final class DatasetBrowser {
         var cleared = newConfiguration()
         cleared.folderBrowserRoot = root
         configuration = cleared
-        samples = []; counts = [:]; issues = []; position = 0; search = ""; isScanning = false
+        samples = []; counts = [:]; issues = []; indexedSourceIDs = []; position = 0; search = ""; isScanning = false
         onSelection?()
     }
 }
