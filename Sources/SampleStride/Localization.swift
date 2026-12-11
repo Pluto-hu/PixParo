@@ -10,8 +10,8 @@ enum L10n {
 
     static func string(_ key: String, language: AppLanguage) -> String {
         let localized = resourceBundle(for: language)
-        // Dataset keys can live in Dataset.strings or Localizable.strings.
-        let tables = key.hasPrefix("dataset.") ? ["Dataset", "Localizable"] : ["Localizable"]
+        // Resource tables are not restricted to a key prefix: workspace presets also live in Dataset.strings.
+        let tables = key.hasPrefix("dataset.") ? ["Dataset", "Localizable"] : ["Localizable", "Dataset"]
         for candidate in [localized, resourceBundle(for: .english)] {
             for table in tables {
                 let value = candidate.localizedString(forKey: key, value: nil, table: table)

@@ -114,7 +114,7 @@
 
 "workspace.preset.open" = "打开此工作区预设";
 
-"workspace.preset.update" = "用当前工作区覆盖";
+"workspace.preset.update" = "用当前配置更新";
 
 "workspace.preset.delete" = "删除预设";
 
@@ -124,10 +124,15 @@
 
 "dataset.index_progress" = "正在索引目录：%d/%d";
 
-"workspace.preset.includes_dataset" = "保存预设时包含已打开的数据集目录及配置。";
 
 "workspace.preset.parameters_only" = "旧的仅参数预设（不含目录）";
 
-"workspace.preset.manage" = "管理 %@";
+"workspace.preset.manage" = "管理预设：%@";
 
 "workspace.preset.sources" = "%d 个来源目录";
+
+"workspace.preset.rename" = "重命名";
+
+"workspace.preset.rename_save" = "保存名称";
+
+"workspace.preset.rename_cancel" = "取消重命名";

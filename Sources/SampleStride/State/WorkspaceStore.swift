@@ -1570,6 +1570,15 @@ final class WorkspaceStore {
         scheduleWorkspaceSnapshotSave()
     }
 
+    func renameWorkspacePreset(_ preset: SavedWorkspacePreset, name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        var next = workspacePresets
+        guard let index = next.firstIndex(where: { $0.id == preset.id }), next[index].name != name else { return }
+        next[index].name = name
+        persistWorkspacePresets(next)
+    }
+
     func updateWorkspacePreset(_ preset: SavedWorkspacePreset) {
         var next = workspacePresets
         guard let index = next.firstIndex(where: { $0.id == preset.id }) else { return }

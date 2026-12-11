@@ -109,23 +109,13 @@ struct InspectorView: View {
                 .disabled(presetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
 
-            Text(L10n.string("workspace.preset.includes_dataset")).font(.caption2).foregroundStyle(.secondary)
-            if !store.workspacePresets.isEmpty || !store.savedPresets.isEmpty {
-                Menu(L10n.string("presets.load_label")) {
-                    ForEach(store.workspacePresets) { preset in
-                        Button(preset.name) { store.openWorkspacePreset(preset) }
-                        Menu(L10n.string("workspace.preset.manage", preset.name)) {
-                            Button(L10n.string("workspace.preset.update")) { store.updateWorkspacePreset(preset) }
-                            Button(L10n.string("workspace.preset.delete"), role: .destructive) { store.deleteWorkspacePreset(preset) }
-                        }
-                    }
-                    if !store.savedPresets.isEmpty {
-                        Menu(L10n.string("workspace.preset.parameters_only")) {
-                            ForEach(store.savedPresets) { preset in
-                                Button(preset.name) { store.loadPreset(preset) }
-                                Button(L10n.string("presets.delete", preset.name), role: .destructive) { store.deletePreset(preset) }
-                            }
-                        }
+            WorkspacePresetsButton(store: store, showsTitle: true, allowsSaving: false)
+                .font(.caption)
+            if !store.savedPresets.isEmpty {
+                Menu(L10n.string("workspace.preset.parameters_only")) {
+                    ForEach(store.savedPresets) { preset in
+                        Button(preset.name) { store.loadPreset(preset) }
+                        Button(L10n.string("presets.delete", preset.name), role: .destructive) { store.deletePreset(preset) }
                     }
                 }.font(.caption)
             }

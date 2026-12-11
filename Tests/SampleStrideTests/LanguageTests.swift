@@ -33,3 +33,52 @@ import Testing
     #expect(defaults.persistentDomain(forName: name)?["AppleLanguages"] == nil)
     #expect(AppSettingsController(updater: nil, defaults: defaults).language == .system)
 }
+
+@Test func workspacePresetMenusResolveToChineseAndEnglishInsteadOfRawKeys() {
+    #expect(L10n.string("workspace.presets", language: .chinese) == "工作区预设")
+    #expect(L10n.string("workspace.presets", language: .english) == "Workspace presets")
+    #expect(String(format: L10n.string("workspace.preset.manage", language: .chinese), "DICM") == "管理预设：DICM")
+    #expect(String(format: L10n.string("workspace.preset.manage", language: .english), "DICM") == "Manage preset: DICM")
+    #expect(L10n.string("workspace.preset.update", language: .chinese) == "用当前配置更新")
+    #expect(L10n.string("workspace.preset.update", language: .english) == "Update from current workspace")
+    #expect(L10n.string("workspace.preset.delete", language: .chinese) == "删除预设")
+    #expect(L10n.string("workspace.preset.delete", language: .english) == "Delete preset")
+}
+
+@Test func allPackagedDatasetAndWorkspaceStringsResolveThroughTheRuntimeLookup() throws {
+    for (language, localization) in [(AppLanguage.english, "en"), (.chinese, "zh-hans")] {
+        let path = try #require(Bundle.module.path(forResource: localization, ofType: "lproj"))
+        let data = try Data(contentsOf: URL(fileURLWithPath: path).appendingPathComponent("Dataset.strings"))
+        let entries = try #require(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: String])
+        for (key, expected) in entries {
+            #expect(L10n.string(key, language: language) == expected, "Runtime localization lookup failed for \(key)")
+        }
+    }
+}
+
+@Test @MainActor func presetRenamePersistsItsIdentityAndDatasetConfigurationWithoutOverwritingThem() throws {
+    let domain = "SampleStride.PresetRename.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: domain))
+    defer { defaults.removePersistentDomain(forName: domain) }
+    let store = WorkspaceStore(defaults: defaults)
+    store.dataset.configuration.sources = [DatasetSource(name: "Method", path: "/tmp/SampleStride-rename-fixture", alias: "Result")]
+    store.dataset.configuration.ignoreExtension = true
+    store.saveWorkspacePreset(name: "DICM")
+    let original = try #require(store.workspacePresets.first)
+    let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
+    let before = try encoder.encode(original.document)
+    store.renameWorkspacePreset(original, name: "  DICM comparison  ")
+    let renamed = try #require(WorkspacePresetStore.load(from: defaults).first)
+    #expect(renamed.id == original.id && renamed.name == "DICM comparison")
+    #expect(try encoder.encode(try #require(store.workspacePresets.first).document) == before)
+    #expect(renamed.document.dataset == original.document.dataset)
+    #expect(renamed.document.presentation == original.document.presentation)
+    #expect(renamed.document.adjustments == original.document.adjustments)
+    #expect(renamed.document.magnifier == original.document.magnifier)
+    #expect(renamed.document.dataset?.sources.first?.path == "/tmp/SampleStride-rename-fixture")
+    store.renameWorkspacePreset(renamed, name: " \n ")
+    #expect(store.workspacePresets.first?.name == "DICM comparison")
+    #expect(WorkspaceStore(defaults: defaults).workspacePresets.first?.name == "DICM comparison")
+    #expect(L10n.string("workspace.preset.rename", language: .chinese) == "重命名")
+    #expect(L10n.string("workspace.preset.rename", language: .english) == "Rename")
+}
