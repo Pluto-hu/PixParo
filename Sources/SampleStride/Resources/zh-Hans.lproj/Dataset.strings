@@ -123,3 +123,11 @@
 "dataset.page_progress" = "当前页：%d/%d 项已完成";
 
 "dataset.index_progress" = "正在索引目录：%d/%d";
+
+"workspace.preset.includes_dataset" = "保存预设时包含已打开的数据集目录及配置。";
+
+"workspace.preset.parameters_only" = "旧的仅参数预设（不含目录）";
+
+"workspace.preset.manage" = "管理 %@";
+
+"workspace.preset.sources" = "%d 个来源目录";

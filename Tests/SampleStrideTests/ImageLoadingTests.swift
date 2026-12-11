@@ -547,3 +547,137 @@ private actor IndexVersionProbe {
     #expect(await images.started.filter { $0 == "A" }.count == 1)
     store.dataset.close()
 }
+
+@Test func synchronousFreshSnapshotHonorsEvictionInvalidationAndValidationAge() async throws {
+    let loader = ImageLoader(byteLimit: 128, reader: { imageResult($0) })
+    let urls = ["a", "b", "c"].map { URL(fileURLWithPath: "/tmp/SampleStride-warm-\($0).png") }
+    let first = try await loader.loadImage(from: urls[0])
+    #expect(loader.cachedImage(from: urls[0])?.cgImage === first.cgImage)
+    _ = try await loader.loadImage(from: urls[1])
+    _ = try await loader.loadImage(from: urls[2])
+    #expect(loader.cachedImage(from: urls[0]) == nil)
+    #expect(loader.cachedImage(from: urls[1]) != nil)
+    await loader.invalidate(urls[1])
+    #expect(loader.cachedImage(from: urls[1]) == nil)
+    await loader.clear()
+    #expect(loader.cachedImage(from: urls[2]) == nil)
+    let expired = ImageLoader(validationInterval: 0, reader: { imageResult($0) })
+    _ = try await expired.loadImage(from: urls[0])
+    #expect(expired.cachedImage(from: urls[0]) == nil)
+}
+
+@Test @MainActor func prefetchedGroupsAppearSynchronouslyWithoutLoadingPlaceholdersOrRereads() async throws {
+    let reads = LoadingTestGate()
+    let cache = DatasetIndexCache(reader: { source, _ in
+        DatasetSourceListing(root: URL(fileURLWithPath: source.path), names: ["1.png", "2.png", "3.png", "4.png"])
+    })
+    let loader = ImageLoader(reader: { url in try await reads.wait(url.path); return imageResult(url) })
+    let store = WorkspaceStore(imageLoader: loader, defaults: nil, indexCache: cache)
+    let original = store.presentation
+    defer { store.presentation = original }
+    store.presentation = PresentationSettings()
+    let sources = syntheticSources(["A", "B"])
+    store.dataset.restore(DatasetConfiguration(sources: sources))
+    let expected = ["2.png", "3.png"].flatMap { name in sources.map { URL(fileURLWithPath: $0.path).appendingPathComponent(name) } }
+    try await awaitLoadingCondition { !store.dataset.isScanning && expected.allSatisfy { loader.cachedImage(from: $0) != nil } }
+    store.dataset.go(to: 1)
+    // These assertions intentionally run before any await or another main-loop turn.
+    #expect(!store.isDatasetLoading && store.datasetPageCompleted == 2)
+    #expect(store.visiblePanes.allSatisfy { $0.loadState == .ready && $0.loadedImage?.url.lastPathComponent == "2.png" })
+    store.dataset.go(to: 2)
+    #expect(!store.isDatasetLoading && store.visiblePanes.allSatisfy { $0.loadedImage?.url.lastPathComponent == "3.png" })
+    let recorded = await reads.started
+    for url in expected { #expect(recorded.filter { $0 == url.path }.count == 1) }
+    store.dataset.rescan()
+    #expect(store.visiblePanes.allSatisfy { $0.loadedImage == nil }) // Explicit refresh must bypass warm pixels.
+    try await awaitLoadingCondition { !store.dataset.isScanning && !store.isDatasetLoading }
+    #expect(store.visiblePanes.allSatisfy { $0.loadedImage?.url.lastPathComponent == "3.png" })
+    store.dataset.close()
+}
+
+@Test @MainActor func prefetchCrossesSourceBoundariesInSequentialBrowsing() async throws {
+    let cache = DatasetIndexCache(reader: { source, _ in
+        DatasetSourceListing(root: URL(fileURLWithPath: source.path), names: ["1.png"])
+    })
+    let loader = ImageLoader(reader: { imageResult($0) })
+    let store = WorkspaceStore(imageLoader: loader, defaults: nil, indexCache: cache)
+    let sources = syntheticSources(["A", "B"])
+    store.dataset.restore(DatasetConfiguration(sources: sources, serial: true))
+    let next = URL(fileURLWithPath: sources[1].path).appendingPathComponent("1.png")
+    try await awaitLoadingCondition { !store.dataset.isScanning && loader.cachedImage(from: next) != nil }
+    store.dataset.go(to: 1)
+    #expect(!store.isDatasetLoading && store.visiblePanes.count == 1)
+    #expect(store.panes[0].title == "B" && store.panes[0].loadedImage?.url == next)
+    store.dataset.close()
+}
+
+@Test @MainActor func currentPagePrefetchStartsWhileUnrelatedFoldersAreStillIndexing() async throws {
+    let gate = LoadingTestGate(blocked: ["B"])
+    let cache = DatasetIndexCache(reader: { source, _ in
+        try await gate.wait(source.name)
+        return DatasetSourceListing(root: URL(fileURLWithPath: source.path), names: ["1.png", "2.png"])
+    })
+    let loader = ImageLoader(reader: { imageResult($0) })
+    let store = WorkspaceStore(imageLoader: loader, defaults: nil, indexCache: cache)
+    let original = store.presentation
+    defer { store.presentation = original; Task { await gate.releaseAll() } }
+    store.presentation.customGrid = true; store.presentation.rows = 1; store.presentation.columns = 1
+    store.layoutPage = 2
+    let sources = syntheticSources(["A", "B", "C"])
+    store.dataset.restore(DatasetConfiguration(sources: sources))
+    let next = URL(fileURLWithPath: sources[2].path).appendingPathComponent("2.png")
+    try await awaitLoadingCondition { loader.cachedImage(from: next) != nil }
+    #expect(store.dataset.isScanning)
+    store.dataset.go(to: 1)
+    #expect(!store.isDatasetLoading && store.panes[2].loadedImage?.url == next)
+    await gate.release("B")
+    try await awaitLoadingCondition { !store.dataset.isScanning }
+    store.dataset.close()
+}
+
+@Test @MainActor func playbackWrapKeepsItsDirectionAfterManualNavigation() async throws {
+    let cache = DatasetIndexCache(reader: { source, _ in
+        DatasetSourceListing(root: URL(fileURLWithPath: source.path), names: ["1.png", "2.png", "3.png"])
+    })
+    let browser = DatasetBrowser(defaults: nil, indexCache: cache)
+    browser.restore(DatasetConfiguration(sources: syntheticSources(["A"])))
+    try await awaitLoadingCondition { !browser.isScanning }
+    browser.go(to: 2)
+    browser.togglePlayback()
+    #expect(browser.position == 0 && browser.navigationDirection == 1)
+    browser.stop()
+    browser.step(-1)
+    browser.togglePlayback()
+    #expect(browser.position == 2 && browser.navigationDirection == -1)
+    browser.close()
+}
+
+@Test @MainActor func presetCanSaveDatasetDirectoriesBeforeIndexingCompletesAndRestoreAfterRelaunch() async throws {
+    let domain = "SampleStride.dataset-preset-test.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: domain))
+    defer { defaults.removePersistentDomain(forName: domain) }
+    let gate = LoadingTestGate(blocked: ["A"])
+    let firstCache = DatasetIndexCache(reader: { source, _ in
+        try await gate.wait(source.name)
+        return DatasetSourceListing(root: URL(fileURLWithPath: source.path), names: ["1.png"])
+    })
+    let sources = syntheticSources(["A", "B"])
+    var config = DatasetConfiguration(sources: sources, matching: .union, recursive: false, ignoreExtension: true)
+    config.sources[1].isEnabled = false; config.sources[0].alias = "Saved alias"
+    let store = WorkspaceStore(imageLoader: ImageLoader(reader: { imageResult($0) }), defaults: defaults, indexCache: firstCache)
+    defer { Task { await gate.releaseAll() } }
+    store.dataset.restore(config)
+    #expect(store.dataset.isScanning)
+    store.saveWorkspacePreset(name: "My dataset")
+    let saved = try #require(WorkspacePresetStore.load(from: defaults).first)
+    #expect(saved.document.dataset?.sources == config.sources)
+    store.dataset.close()
+    let reopened = WorkspaceStore(imageLoader: ImageLoader(reader: { imageResult($0) }), defaults: defaults,
+        indexCache: DatasetIndexCache(reader: { source, _ in DatasetSourceListing(root: URL(fileURLWithPath: source.path), names: ["1.png"]) }))
+    reopened.openWorkspacePreset(try #require(reopened.workspacePresets.first))
+    try await awaitLoadingCondition { !reopened.dataset.isScanning && !reopened.isDatasetLoading }
+    #expect(reopened.dataset.configuration.sources == config.sources)
+    #expect(!reopened.dataset.configuration.recursive && reopened.dataset.configuration.ignoreExtension)
+    #expect(reopened.panes[0].title == "Saved alias" && reopened.panes[0].loadedImage != nil)
+    reopened.dataset.close()
+}

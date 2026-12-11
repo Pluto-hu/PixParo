@@ -200,7 +200,8 @@ final class WorkspaceStore {
     private var datasetPaneLoadTasks: [Int: Task<Void, Never>] = [:]
     private var datasetPendingPaths: [Int: String] = [:]
     private var datasetWorkingSetTask: Task<Void, Never>?
-    private var datasetPrefetchedPage: DatasetPageSignature?
+    private var datasetPrefetchedPaths: [String]?
+    private var datasetCacheReady = false
     private var datasetPrefetchTask: Task<Void, Never>?
     private var datasetCacheResetTask: Task<Void, Never>?
     private var datasetIndexRevision: UUID?
@@ -2011,10 +2012,13 @@ extension WorkspaceStore {
         let invalidated = datasetIndexRevision != dataset.indexRevision
         if invalidated {
             datasetIndexRevision = dataset.indexRevision
+            datasetCacheReady = false
+            let cacheRevision = dataset.indexRevision
             let previousReset = datasetCacheResetTask
-            datasetCacheResetTask = Task { [imageLoader] in
+            datasetCacheResetTask = Task { [weak self, imageLoader] in
                 await previousReset?.value
                 await imageLoader.clear()
+                if self?.datasetIndexRevision == cacheRevision { self?.datasetCacheReady = true }
             }
         }
         persistOpticsForActivePane()
@@ -2098,7 +2102,7 @@ extension WorkspaceStore {
     private func cancelDatasetPageLoad() {
         datasetPaneLoadTasks.values.forEach { $0.cancel() }
         datasetPaneLoadTasks.removeAll(); datasetPendingPaths.removeAll()
-        datasetPrefetchedPage = nil
+        datasetPrefetchedPaths = nil
         datasetPrefetchTask?.cancel(); datasetPrefetchTask = nil
         datasetPageJobID = UUID(); datasetPageSignature = nil
         datasetRevision = UUID()
@@ -2152,6 +2156,7 @@ extension WorkspaceStore {
             await imageLoader.setWorkingSet(workingSet)
         }
         datasetWorkingSetTask = workingSetTask
+        var warmedPaneIDs: Set<UUID> = []
         for slot in slots {
             let sourceID = displayedDatasetSourceIDs[slot], pane = panes[slot]
             let path = datasetSamplePaths[sourceID]
@@ -2165,6 +2170,11 @@ extension WorkspaceStore {
                     pane.loadState = .missing(L10n.string("dataset.missing", sample.name))
                 } else { pane.loadState = dataset.isScanning ? .loading : .failed(dataset.errorMessage ?? L10n.string("dataset.offline")) }
                 continue
+            }
+            if pane.loadedImage == nil, datasetCacheReady,
+               let cached = imageLoader.cachedImage(from: URL(fileURLWithPath: path)) {
+                pane.loadedImage = cached; pane.renderedCGImage = cached.cgImage; pane.loadState = .ready
+                warmedPaneIDs.insert(pane.id)
             }
             guard pane.loadedImage?.url.path != path, datasetPendingPaths[slot] != path else { continue }
             if samePage, previousPaths[slot] == path, case .failed = pane.loadState { continue }
@@ -2204,6 +2214,11 @@ extension WorkspaceStore {
                 self.scheduleWorkspaceSnapshotSave()
             }
         }
+        if !warmedPaneIDs.isEmpty {
+            if let active = activePane, warmedPaneIDs.contains(active.id) { loadOpticsForActivePane() }
+            applyAdjustmentsToLoadedPanes(only: warmedPaneIDs)
+            scheduleWorkspaceSnapshotSave()
+        }
         updateDatasetPageProgress()
     }
 
@@ -2220,9 +2235,13 @@ extension WorkspaceStore {
         } else if let sample = dataset.current {
             statusMessage = L10n.string("dataset.current_sample", dataset.position + 1, dataset.samples.count, sample.name)
         }
-        if !isDatasetLoading, !dataset.isScanning, let signature = datasetPageSignature, datasetPrefetchedPage != signature {
-            datasetPrefetchedPage = signature
-            prefetchDatasetNeighbors()
+        if !isDatasetLoading {
+            let urls = datasetNeighborURLs()
+            let paths = urls.map(\.path)
+            if datasetPrefetchedPaths != paths {
+                datasetPrefetchedPaths = paths
+                prefetchDatasetNeighbors(urls)
+            }
         }
     }
 
@@ -2285,14 +2304,23 @@ extension WorkspaceStore {
         updateBlinkTimer()
     }
 
-    private func prefetchDatasetNeighbors() {
-        let position = dataset.position
-        let samples = dataset.samples
+    private func datasetNeighborURLs() -> [URL] {
+        let position = dataset.position, samples = dataset.samples
         let ids = Set(datasetPageSlots().map { displayedDatasetSourceIDs[$0] })
-        let sources = dataset.activeSources.filter { ids.contains($0.id) }
-        let urls = [position + 1, position - 1].filter { samples.indices.contains($0) }.flatMap { index in
-            sources.compactMap { source in samples[index].paths[source.id].map { URL(fileURLWithPath: $0) } }
+        let sources = dataset.activeSources.filter { dataset.configuration.serial || ids.contains($0.id) }
+        let direction = dataset.navigationDirection
+        let indices = [position + direction, position + 2 * direction, position - direction]
+        var seen: Set<String> = []
+        return indices.filter { samples.indices.contains($0) }.flatMap { index in
+            sources.compactMap { source -> URL? in
+                guard let path = samples[index].paths[source.id], seen.insert(path).inserted else { return nil }
+                return URL(fileURLWithPath: path)
+            }
         }
+    }
+
+    private func prefetchDatasetNeighbors(_ urls: [URL]) {
+        datasetPrefetchTask?.cancel()
         let images = visiblePanes.compactMap { $0.loadedImage?.cgImage }
         let estimatedBytes = images.map { $0.bytesPerRow * $0.height }.max() ?? 4 * 1024 * 1024
         datasetPrefetchTask = Task { [imageLoader] in

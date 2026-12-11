@@ -103,24 +103,31 @@ struct InspectorView: View {
                     .font(.caption)
 
                 Button(L10n.string("presets.save")) {
-                    store.saveCurrentAdjustmentsAsPreset(named: presetName)
+                    store.saveWorkspacePreset(name: presetName)
                     presetName = ""
                 }
                 .disabled(presetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
 
-            if !store.savedPresets.isEmpty {
+            Text(L10n.string("workspace.preset.includes_dataset")).font(.caption2).foregroundStyle(.secondary)
+            if !store.workspacePresets.isEmpty || !store.savedPresets.isEmpty {
                 Menu(L10n.string("presets.load_label")) {
-                    ForEach(store.savedPresets) { preset in
-                        Button(preset.name) {
-                            store.loadPreset(preset)
-                        }
-                        Button(L10n.string("presets.delete", preset.name), role: .destructive) {
-                            store.deletePreset(preset)
+                    ForEach(store.workspacePresets) { preset in
+                        Button(preset.name) { store.openWorkspacePreset(preset) }
+                        Menu(L10n.string("workspace.preset.manage", preset.name)) {
+                            Button(L10n.string("workspace.preset.update")) { store.updateWorkspacePreset(preset) }
+                            Button(L10n.string("workspace.preset.delete"), role: .destructive) { store.deleteWorkspacePreset(preset) }
                         }
                     }
-                }
-                .font(.caption)
+                    if !store.savedPresets.isEmpty {
+                        Menu(L10n.string("workspace.preset.parameters_only")) {
+                            ForEach(store.savedPresets) { preset in
+                                Button(preset.name) { store.loadPreset(preset) }
+                                Button(L10n.string("presets.delete", preset.name), role: .destructive) { store.deletePreset(preset) }
+                            }
+                        }
+                    }
+                }.font(.caption)
             }
         }
         .padding(.bottom, 6)

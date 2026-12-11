@@ -123,3 +123,11 @@
 "dataset.page_progress" = "Current page: %d/%d items complete";
 
 "dataset.index_progress" = "Indexing folders: %d/%d";
+
+"workspace.preset.includes_dataset" = "Presets include open dataset folders and settings.";
+
+"workspace.preset.parameters_only" = "Earlier adjustment-only presets (no folders)";
+
+"workspace.preset.manage" = "Manage %@";
+
+"workspace.preset.sources" = "%d source folders";

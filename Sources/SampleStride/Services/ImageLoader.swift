@@ -233,6 +233,7 @@ actor ImageLoader {
         var consumers: Set<UUID>
     }
     private var cache: LoadedImageCache
+    private nonisolated let freshSnapshot = FreshImageSnapshot()
     private let validationInterval: TimeInterval
     private let gate: ImageLoadGate
     private let prefetchGate = ImageLoadGate(limit: 1)
@@ -262,12 +263,21 @@ actor ImageLoader {
         return result
     }
 
-    func setWorkingSet(_ urls: [URL]) { cache.protectedPaths = Set(urls.map { $0.standardizedFileURL.path }) }
+    nonisolated func cachedImage(from url: URL) -> LoadedImage? {
+        freshSnapshot.image(at: url.standardizedFileURL.path, now: ProcessInfo.processInfo.systemUptime,
+                            validationInterval: validationInterval)
+    }
+
+    func setWorkingSet(_ urls: [URL]) {
+        cache.protectedPaths = Set(urls.map { $0.standardizedFileURL.path })
+        for path in cache.protectedPaths { _ = cache.get(path) }
+    }
 
     func clear() {
         generation = UUID()
         inFlight.values.forEach { $0.task.cancel() }
         inFlight.removeAll(); pathRevisions.removeAll(); cache.clear()
+        freshSnapshot.replace(with: cache.entries)
     }
 
     func invalidate(_ url: URL) {
@@ -275,6 +285,7 @@ actor ImageLoader {
         pathRevisions[path, default: 0] += 1
         inFlight.removeValue(forKey: path)?.task.cancel()
         cache.remove(path)
+        freshSnapshot.replace(with: cache.entries)
     }
 
     func loadImage(from url: URL, policy: ImageLoadPolicy = .cached, priority: ImageLoadPriority = .foreground) async throws -> LoadedImage {
@@ -324,6 +335,7 @@ actor ImageLoader {
                 inFlight.removeValue(forKey: path)
                 if let old = pending.cachedSignature, old != result.signature { counters.reads += 1 }
                 cache.insert(result, path: path, validatedAt: ProcessInfo.processInfo.systemUptime)
+                freshSnapshot.replace(with: cache.entries)
             }
             // Keep shared reads alive while another foreground/prefetch consumer needs them.
             try Task.checkCancellation()

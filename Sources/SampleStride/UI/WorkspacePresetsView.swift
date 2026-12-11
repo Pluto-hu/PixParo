@@ -18,7 +18,7 @@ struct WorkspacePresetsButton: View {
                         TextField(L10n.string("workspace.preset.name"), text: $name)
                             .textFieldStyle(.roundedBorder).onSubmit(save)
                         Button(L10n.string("workspace.preset.save"), action: save)
-                            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.isDatasetLoading || store.dataset.isScanning)
+                            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                     Divider()
                     if store.workspacePresets.isEmpty {
@@ -31,12 +31,14 @@ struct WorkspacePresetsButton: View {
                                         Button {
                                             store.openWorkspacePreset(preset); isPresented = false
                                         } label: {
-                                            Label(preset.name, systemImage: "folder").lineLimit(1)
-                                                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                Label(preset.name, systemImage: "folder").lineLimit(1)
+                                                Text(L10n.string("workspace.preset.sources", preset.document.dataset?.sources.count ?? 0))
+                                                    .font(.caption).foregroundStyle(.secondary)
+                                            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                                         }.buttonStyle(.plain).help(L10n.string("workspace.preset.open"))
                                         Menu {
                                             Button(L10n.string("workspace.preset.update")) { store.updateWorkspacePreset(preset) }
-                                                .disabled(store.isDatasetLoading || store.dataset.isScanning)
                                             Button(L10n.string("workspace.preset.delete"), role: .destructive) { store.deleteWorkspacePreset(preset) }
                                         } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).fixedSize()
                                     }.padding(.vertical, 4)
@@ -48,7 +50,6 @@ struct WorkspacePresetsButton: View {
             }
     }
     private func save() {
-        guard !store.isDatasetLoading, !store.dataset.isScanning else { return }
         store.saveWorkspacePreset(name: name); name = ""
     }
 }

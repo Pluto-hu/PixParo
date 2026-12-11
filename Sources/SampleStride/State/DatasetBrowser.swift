@@ -67,6 +67,7 @@ final class DatasetBrowser {
         rescan(invalidateImages: false)
     }
 
+    var navigationDirection: Int { direction }
     var activeSources: [DatasetSource] { configuration.activeSources }
     var isActive: Bool { !configuration.sources.isEmpty }
     var usesFolderBrowser: Bool { showsFolderTree || configuration.folderBrowserRoot != nil }
@@ -272,6 +273,7 @@ final class DatasetBrowser {
 
     func go(to index: Int) {
         guard samples.indices.contains(index) else { return }
+        if index != position { direction = index < position ? -1 : 1 }
         position = index
         configuration.currentKey = current?.id
         onSelection?()
@@ -282,8 +284,10 @@ final class DatasetBrowser {
     func togglePlayback() {
         if isPlaying { stop(); return }
         guard !isScanning, !samples.isEmpty else { return }
-        if direction > 0 && position == samples.count - 1 { go(to: 0) }
-        if direction < 0 && position == 0 { go(to: samples.count - 1) }
+        let playbackDirection = direction
+        if playbackDirection > 0 && position == samples.count - 1 { go(to: 0) }
+        else if playbackDirection < 0 && position == 0 { go(to: samples.count - 1) }
+        direction = playbackDirection
         isPlaying = true
         playbackTask = Task { [weak self] in
             while !Task.isCancelled {
