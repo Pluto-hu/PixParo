@@ -45,7 +45,7 @@ Sample keys are based on case-sensitive relative paths. With extension-free matc
 
 ## Working with images
 
-- **Navigate:** use the sample list, bottom navigation bar, `⌘[` / `⌘]`, or playback. `Esc` pauses playback.
+- **Navigate:** use the sample list or bottom navigation bar.
 - **Zoom:** hold `⌘` and scroll over an image to zoom within its frame. Over canvas whitespace, the same gesture changes the overall layout scale. The bottom-right slider controls layout zoom; the 100% buttons reset their respective image or layout zoom.
 - **Magnify:** enable the magnifier and drag a region. Single-region mode replaces the previous selection; multiple-region mode adds color-coded regions. Place crops below images or at a corner, and adjust their styling. Regions are cleared when the sample changes.
 - **Select and export:** click an image, use `⌘`-click to toggle individual images, or `⌘`-drag to select several. Export the selected images or the current source page as SVG. Photos remain raster data embedded in the SVG.
