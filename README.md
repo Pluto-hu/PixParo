@@ -79,6 +79,10 @@ bash scripts/build-release.sh
 
 The release build produces `dist/SampleStride.app`, a DMG, a ZIP and `SHA256SUMS.txt`. Xcode 26 is required to compile the Icon Composer asset. `.github/workflows/release.yml` can run a test build from **Actions → Release** or publish when a matching version tag is pushed.
 
+## Feedback and contributions
+
+Found a problem or have a suggestion? Please [open an issue](https://github.com/Pluto-hu/SampleStride/issues). Pull requests are welcome; please describe the changes and how you tested them.
+
 ## Acknowledgements
 
 SampleStride is based on [RawComp](https://github.com/franklioxygen/raw-comp). Its dataset workflow draws inspiration from [MulimgViewer](https://github.com/nachifur/MulimgViewer). The application is implemented in Swift using macOS-native image frameworks.

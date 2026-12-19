@@ -96,6 +96,35 @@ jobs:
         run: |
           cd dist
           sha256sum --check SHA256SUMS.txt
+          if [[ "$VERSION" == "0.0.1" ]]; then
+          cat > release-notes.md <<'NOTES'
+          ## SampleStride 0.0.1 · 首次发布 / Initial release
+
+          SampleStride 是一款原生 macOS 图像数据集对比工具，可在同一工作区中浏览和比较多个来源的结果。
+
+          ### 主要功能
+          - 自动发现来源目录，或通过侧栏目录树手动添加、移除和管理来源；支持别名、显隐和拖动排序。
+          - 按样本匹配多个来源，支持交集、并集、忽略扩展名及自定义网格排版。
+          - 联动浏览和缩放，多选区局部放大，以及图像调整、直方图和元数据查看。
+          - 保存工作区预设、恢复上次状态，导出 PNG、TIFF 和透明背景 SVG。
+          - 支持本地及 NFS 等挂载目录，按需加载图片并预读相邻样本。
+          - 支持简体中文和英文，以及浅色、深色和跟随系统外观。
+
+          ### Highlights
+          - Discover or manually select image sources, reorder or hide them, and set display aliases.
+          - Match samples across sources, arrange comparisons in configurable grids, and synchronize image navigation and zoom.
+          - Inspect multiple magnified regions, adjust images, view histograms and metadata, and export PNG, TIFF or transparent SVG.
+          - Save workspace presets and restore the last session; load remote datasets incrementally with image caching and prefetching.
+          - English and Simplified Chinese, with light, dark and system appearance.
+
+          ### 安装与已知限制 / Installation and known limitations
+          Universal macOS application for Apple Silicon and Intel. Requires macOS 14 or later.
+
+          Open the DMG and drag SampleStride into Applications, or extract the ZIP.
+          This build is ad-hoc signed and not notarized by Apple. macOS may require explicit approval before first launch.
+          Verify downloads using SHA256SUMS.txt. In-app automatic updates are not configured for this release.
+          NOTES
+          else
           cat > release-notes.md <<'NOTES'
           Universal macOS application for Apple Silicon and Intel. Requires macOS 14 or later.
 
@@ -103,6 +132,7 @@ jobs:
           This build is ad-hoc signed and not notarized by Apple. macOS may require explicit approval before first launch.
           Verify downloads using SHA256SUMS.txt. In-app automatic updates are not configured for this release.
           NOTES
+          fi
           assets=("SampleStride-$VERSION-macOS-universal.dmg" "SampleStride-$VERSION-macOS-universal.zip" SHA256SUMS.txt)
           if draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null)"; then
             [[ "$draft" == true ]] || { echo 'This version is already published; create a new version tag'; exit 1; }

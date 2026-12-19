@@ -79,6 +79,10 @@ bash scripts/build-release.sh
 
 发布构建会在 `dist/` 下生成应用、DMG、ZIP 和 `SHA256SUMS.txt`。编译 Icon Composer 图标需要 Xcode 26。`.github/workflows/release.yml` 支持在 **Actions → Release** 中测试打包，推送匹配版本的标签后可自动发布。
 
+## 反馈与贡献
+
+遇到问题或有功能建议，欢迎[提交 Issue](https://github.com/Pluto-hu/SampleStride/issues)。也欢迎提交 Pull Request，请说明修改内容及测试方式。
+
 ## 致谢
 
 SampleStride 基于 [RawComp](https://github.com/franklioxygen/raw-comp) 开发，数据集工作流参考了 [MulimgViewer](https://github.com/nachifur/MulimgViewer)。项目使用 Swift 和 macOS 原生图像框架实现。
