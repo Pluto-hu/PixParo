@@ -8,7 +8,6 @@ struct FolderTreeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(L10n.string("dataset.tree.title")).font(.subheadline.weight(.semibold))
                 Spacer()
                 Button(action: browser.chooseFolderBrowserRoot) { Image(systemName: "folder") }
                     .help(L10n.string("dataset.tree.choose_root"))

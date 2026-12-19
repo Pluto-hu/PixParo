@@ -3,7 +3,6 @@ import SwiftUI
 
 struct InspectorView: View {
     var store: WorkspaceStore
-    @State private var presetName = ""
     @State private var showsColorMixer = false
     @State private var toneCurveChannel: ToneCurveChannel = .master
 
@@ -96,29 +95,6 @@ struct InspectorView: View {
                 }
             }
             .controlSize(.small)
-
-            HStack(spacing: 6) {
-                TextField(L10n.string("presets.name_placeholder"), text: $presetName)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.caption)
-
-                Button(L10n.string("presets.save")) {
-                    store.saveWorkspacePreset(name: presetName)
-                    presetName = ""
-                }
-                .disabled(presetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-
-            WorkspacePresetsButton(store: store, showsTitle: true, allowsSaving: false)
-                .font(.caption)
-            if !store.savedPresets.isEmpty {
-                Menu(L10n.string("workspace.preset.parameters_only")) {
-                    ForEach(store.savedPresets) { preset in
-                        Button(preset.name) { store.loadPreset(preset) }
-                        Button(L10n.string("presets.delete", preset.name), role: .destructive) { store.deletePreset(preset) }
-                    }
-                }.font(.caption)
-            }
         }
         .padding(.bottom, 6)
     }

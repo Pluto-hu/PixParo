@@ -136,3 +136,9 @@
 "workspace.preset.rename_save" = "Save name";
 
 "workspace.preset.rename_cancel" = "Cancel renaming";
+
+"dataset.sidebar.samples" = "Samples";
+
+"dataset.sidebar.expanded" = "Expanded";
+
+"dataset.sidebar.collapsed" = "Collapsed";

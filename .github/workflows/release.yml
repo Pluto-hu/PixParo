@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing version tag, e.g. v0.1.0; leave empty for a test build'
+        description: 'Existing version tag, e.g. v0.0.1; leave empty for a test build'
         type: string
         required: false
       publish:

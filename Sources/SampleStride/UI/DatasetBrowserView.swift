@@ -18,8 +18,11 @@ struct DatasetOpenMenu: View {
 struct DatasetSidebar: View {
     var store: WorkspaceStore
     @Bindable var browser: DatasetBrowser
+    @AppStorage("dataset.sidebar.treeExpanded") private var treeExpanded = true
     @State private var selection: String?
-    @State private var dropTargetID: UUID?
+    @State private var sourceFrames: [UUID: CGRect] = [:]
+    @State private var draggedSourceID: UUID?
+    @State private var dragLocation: CGPoint?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -34,13 +37,17 @@ struct DatasetSidebar: View {
                         .foregroundStyle(browser.showsFolderTree ? Color.accentColor : Color.secondary)
                 }.buttonStyle(.borderless).help(L10n.string("dataset.tree.open"))
                     .accessibilityLabel(L10n.string("dataset.tree.open"))
-                WorkspacePresetsButton(store: store)
                 DatasetOpenMenu(browser: browser).menuStyle(.borderlessButton).fixedSize()
             }
             .padding(12)
             Divider()
+            WorkspacePresetsSection(store: store)
+            Divider()
             if !browser.isActive && browser.showsFolderTree {
-                FolderTreeView(browser: browser).frame(maxWidth: .infinity, maxHeight: .infinity)
+                SidebarSectionHeader(title: L10n.string("dataset.tree.title"), isExpanded: $treeExpanded)
+                if treeExpanded {
+                    FolderTreeView(browser: browser).frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             } else if !browser.isActive {
                 ContentUnavailableView {
                     Label(L10n.string("dataset.empty_title"), systemImage: "folder")
@@ -51,7 +58,8 @@ struct DatasetSidebar: View {
                     Button(L10n.string("dataset.tree.open"), action: browser.showFolderBrowser)
                 }
             } else {
-                DatasetSidebarSections(showsTree: browser.showsFolderTree) {
+                DatasetSidebarSections(showsTree: browser.showsFolderTree,
+                    sourcesTitle: L10n.string(browser.usesFolderBrowser ? "dataset.tree.comparisons" : "dataset.sources")) {
                     FolderTreeView(browser: browser)
                 } sources: {
                     sourceSection
@@ -61,6 +69,9 @@ struct DatasetSidebar: View {
                     sampleSection
                 }
             }
+        }
+        .onChange(of: browser.showsFolderTree) { _, visible in
+            if visible { treeExpanded = true }
         }
         .background(Color(nsColor: .controlBackgroundColor))
         .frame(minWidth: 230, idealWidth: 250, maxWidth: 300, maxHeight: .infinity, alignment: .topLeading)
@@ -128,7 +139,6 @@ struct DatasetSidebar: View {
     private var sourceSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(L10n.string(browser.usesFolderBrowser ? "dataset.tree.comparisons" : "dataset.sources")).font(.subheadline.weight(.semibold))
                 Spacer()
                 if browser.usesFolderBrowser {
                     Text("\(browser.activeSources.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -148,8 +158,22 @@ struct DatasetSidebar: View {
                             Image(systemName: "line.3.horizontal")
                                 .foregroundStyle(.secondary).frame(width: 16, height: 28)
                                 .contentShape(Rectangle())
-                                .draggable(DatasetSourceDrag(id: source.id)) { Text(source.displayName).padding(8) }
+                                .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                                    .onChanged { value in
+                                        draggedSourceID = source.id
+                                        dragLocation = value.location
+                                    }
+                                    .onEnded { value in
+                                        if let target = SourceReorderTarget.resolve(
+                                            point: value.location, sourceID: source.id, frames: sourceFrames
+                                        ) {
+                                            browser.reorderSource(source.id, relativeTo: target.id, after: target.after)
+                                        }
+                                        draggedSourceID = nil
+                                        dragLocation = nil
+                                    })
                                 .help(L10n.string("dataset.source.drag"))
+                                .accessibilityLabel(L10n.string("dataset.source.drag"))
                             TextField(source.name, text: Binding(
                                 get: { browser.configuration.sources.first(where: { $0.id == source.id })?.alias ?? "" },
                                 set: { browser.setAlias(source, $0) }
@@ -172,21 +196,33 @@ struct DatasetSidebar: View {
                             .menuStyle(.borderlessButton).fixedSize()
                         }
                         .frame(height: 28)
-                        .contentShape(Rectangle())
-                        .dropDestination(for: DatasetSourceDrag.self) { values, location in
-                            guard let id = values.first?.id,
-                                  browser.configuration.sources.contains(where: { $0.id == id }) else { return false }
-                            browser.reorderSource(id, relativeTo: source.id, after: location.y > 14)
-                            return true
-                        } isTargeted: { targeted in
-                            dropTargetID = targeted ? source.id : nil
+                        .background(GeometryReader { proxy in
+                            Color.clear.preference(key: SourceRowFramesKey.self,
+                                value: [source.id: proxy.frame(in: .global)])
+                        })
+                        .overlay(alignment: .top) {
+                            if insertionTarget?.id == source.id && insertionTarget?.after == false {
+                                Rectangle().fill(Color.accentColor).frame(height: 2).allowsHitTesting(false)
+                            }
                         }
-                        .background(dropTargetID == source.id ? Color.accentColor.opacity(0.15) : Color.clear)
+                        .overlay(alignment: .bottom) {
+                            if insertionTarget?.id == source.id && insertionTarget?.after == true {
+                                Rectangle().fill(Color.accentColor).frame(height: 2).allowsHitTesting(false)
+                            }
+                        }
+                        .opacity(draggedSourceID == source.id ? 0.55 : 1)
                         .help(source.path)
                     }
                 }
-            }.frame(maxHeight: .infinity)
+            }
+            .frame(maxHeight: .infinity)
+            .onPreferenceChange(SourceRowFramesKey.self) { sourceFrames = $0 }
         }.buttonStyle(.borderless).padding(12)
+    }
+
+    private var insertionTarget: SourceReorderTarget? {
+        guard let id = draggedSourceID, let location = dragLocation else { return nil }
+        return SourceReorderTarget.resolve(point: location, sourceID: id, frames: sourceFrames)
     }
 
     private func option<Value: Equatable>(_ keyPath: WritableKeyPath<DatasetConfiguration, Value>, rebuild: Bool = true) -> Binding<Value> {
@@ -251,5 +287,31 @@ struct DatasetNavigationBar: View {
         .padding(.horizontal, 14).padding(.vertical, 9)
         .disabled(browser.samples.isEmpty)
         .onChange(of: browser.position, initial: true) { _, value in page = "\(value + 1)" }
+    }
+}
+
+private struct SourceRowFramesKey: PreferenceKey {
+    static let defaultValue: [UUID: CGRect] = [:]
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, newest in newest })
+    }
+}
+
+/// Resolve against fixed screen coordinates so scrolling and nested controls cannot intercept a drop.
+struct SourceReorderTarget: Equatable {
+    let id: UUID
+    let after: Bool
+
+    static func resolve(point: CGPoint, sourceID: UUID, frames: [UUID: CGRect]) -> Self? {
+        let candidates = frames.filter { $0.key != sourceID && !$0.value.isEmpty }
+        guard !candidates.isEmpty else { return nil }
+        let minX = candidates.values.map(\.minX).min() ?? 0
+        let maxX = candidates.values.map(\.maxX).max() ?? 0
+        // Cancel if released outside the sidebar horizontally.
+        guard point.x >= minX - 12, point.x <= maxX + 12 else { return nil }
+        guard let closest = candidates.min(by: {
+            abs($0.value.midY - point.y) < abs($1.value.midY - point.y)
+        }) else { return nil }
+        return Self(id: closest.key, after: point.y >= closest.value.midY)
     }
 }

@@ -104,7 +104,10 @@ private struct MeasuredColumn: View {
 @Test @MainActor func resizableSidebarSectionsFillHeightAfterWindowResize() async throws {
     for tree in [false, true] {
         let measurements = MeasuredColumns()
-        let content = DatasetSidebarSections(showsTree: tree) {
+        let suite = "SampleStride.SidebarLayout.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let content = DatasetSidebarSections(showsTree: tree, sourcesTitle: "Sources") {
             MeasuredColumn(name: "tree")
         } sources: {
             MeasuredColumn(name: "sources")
@@ -113,6 +116,7 @@ private struct MeasuredColumn: View {
         } samples: {
             MeasuredColumn(name: "samples")
         }
+        .defaultAppStorage(defaults)
         .coordinateSpace(name: "workspace")
         .onPreferenceChange(ColumnFrames.self) { frames in
             Task { @MainActor in measurements.frames = frames }
@@ -130,7 +134,7 @@ private struct MeasuredColumn: View {
             let sources = try #require(measurements.frames["sources"])
             #expect(abs(samples.maxY - height) < 1 && samples.height >= 89)
             #expect(sources.height >= 89 && sources.minY >= 0)
-            #expect(abs(try #require(measurements.frames[tree ? "tree" : "sources"]).minY) < 1)
+            #expect(abs(try #require(measurements.frames[tree ? "tree" : "sources"]).minY - SidebarSectionHeader.height) < 1)
         }
     }
 }
@@ -153,4 +157,27 @@ private struct MeasuredColumn: View {
         let clamped = drag.sizing(at: 100000, height: 560, showsTree: true)
         #expect(clamped.tree + clamped.sources + clamped.settings <= 560 - 21 - 90 + 0.001)
     }
+}
+
+
+@Test func collapsedSidebarSectionsGiveTheirSpaceBackWithoutLosingPreferredSizes() {
+    let preferred = DatasetSidebarSizing(tree: 240, sources: 240, settings: 160)
+    let collapsed = preferred.fitted(height: 440, showsTree: false, showsSources: false)
+    #expect(collapsed.tree == 0 && collapsed.sources == 0)
+    #expect(collapsed.settings == preferred.settings)
+    let reopened = preferred.fitted(height: 1000, showsTree: true)
+    #expect(reopened == preferred)
+}
+
+@Test func sourceDragResolvesRowsAndGapsUsingScreenCoordinates() {
+    let first = UUID(), middle = UUID(), last = UUID()
+    let frames = [first: CGRect(x: 20, y: 100, width: 230, height: 28),
+                  middle: CGRect(x: 20, y: 136, width: 230, height: 28),
+                  last: CGRect(x: 20, y: 172, width: 230, height: 28)]
+    #expect(SourceReorderTarget.resolve(point: CGPoint(x: 80, y: 138), sourceID: first, frames: frames) == .init(id: middle, after: false))
+    #expect(SourceReorderTarget.resolve(point: CGPoint(x: 80, y: 160), sourceID: first, frames: frames) == .init(id: middle, after: true))
+    #expect(SourceReorderTarget.resolve(point: CGPoint(x: 80, y: 210), sourceID: first, frames: frames) == .init(id: last, after: true))
+    #expect(SourceReorderTarget.resolve(point: CGPoint(x: 80, y: 90), sourceID: last, frames: frames) == .init(id: first, after: false))
+    #expect(SourceReorderTarget.resolve(point: CGPoint(x: 400, y: 140), sourceID: first, frames: frames) == nil)
+    #expect(SourceReorderTarget.resolve(point: CGPoint(x: 80, y: 140), sourceID: first, frames: [first: frames[first]!]) == nil)
 }

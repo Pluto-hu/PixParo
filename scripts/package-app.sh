@@ -66,7 +66,7 @@ with open(source, "rb") as file:
 # Advertise the canonical identifiers from the source localization directories.
 locales = {p.stem.lower(): p.stem for p in (Path(source).parent / "Resources").glob("*.lproj")}
 info.update(CFBundleShortVersionString=version, CFBundleVersion=build,
-            CFBundleIconFile="SampleStride", NSHighResolutionCapable=True,
+            CFBundleIconFile="SampleStride", CFBundleIconName="SampleStride", NSHighResolutionCapable=True,
             NSPrincipalClass="NSApplication",
             CFBundleLocalizations=sorted(locales.get(p.stem.lower(), p.stem) for p in Path(resources).glob("*.lproj")))
 if feed:
@@ -95,6 +95,19 @@ create_icns() {
 
   iconutil -c icns "$ICONSET_DIR" -o "$ICNS_PATH"
   rm -rf "$ICONSET_DIR"
+
+  # macOS 26 uses the layered Icon Composer rendition; older macOS uses the ICNS above.
+  local compiled_icons
+  compiled_icons="$(mktemp -d "${TMPDIR:-/tmp}/samplestride-icons.XXXXXX")"
+  if ! xcrun actool "$ROOT_DIR/Icon/SampleStride.icon" --compile "$compiled_icons" \
+      --app-icon SampleStride --platform macosx --target-device mac \
+      --minimum-deployment-target 14.0 --output-format human-readable-text --errors --warnings \
+      --output-partial-info-plist "$compiled_icons/partial.plist"; then
+    rm -rf "$compiled_icons"
+    return 1
+  fi
+  cp "$compiled_icons/Assets.car" "$RESOURCES_DIR/Assets.car"
+  rm -rf "$compiled_icons"
 }
 
 copy_sparkle_framework() {

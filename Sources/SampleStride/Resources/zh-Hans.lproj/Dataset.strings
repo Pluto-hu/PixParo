@@ -136,3 +136,9 @@
 "workspace.preset.rename_save" = "保存名称";
 
 "workspace.preset.rename_cancel" = "取消重命名";
+
+"dataset.sidebar.samples" = "样本";
+
+"dataset.sidebar.expanded" = "已展开";
+
+"dataset.sidebar.collapsed" = "已折叠";
