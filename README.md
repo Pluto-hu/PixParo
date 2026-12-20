@@ -4,7 +4,7 @@
 
 **A native macOS workspace for comparing image datasets and inspecting visual differences.**
 
-[简体中文](README.zh-CN.md) · [Website](https://pluto-hu.github.io/PixParo/) · [Downloads](https://github.com/Pluto-hu/PixParo/releases) · [Issues](https://github.com/Pluto-hu/PixParo/issues)
+[简体中文](README.zh-CN.md) · [Website](https://pluto-hu.github.io/PixParo/) · [Downloads](https://github.com/Pluto-hu/PixParo/releases) · [Issues](https://github.com/Pluto-hu/PixParo/issues) · [Blog](https://blog.quantumlsolation.dpdns.org/)
 
 PixParo helps you compare input images, reference images and results from multiple methods in one synchronized view. It is designed for datasets stored locally or on mounted remote filesystems such as NFS.
 

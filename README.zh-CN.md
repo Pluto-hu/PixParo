@@ -4,7 +4,7 @@
 
 **一款用于数据集浏览与图像效果对比的原生 macOS 工作台。**
 
-[English](README.md) · [官网](https://pluto-hu.github.io/PixParo/) · [下载安装](https://github.com/Pluto-hu/PixParo/releases) · [问题反馈](https://github.com/Pluto-hu/PixParo/issues)
+[English](README.md) · [官网](https://pluto-hu.github.io/PixParo/) · [下载安装](https://github.com/Pluto-hu/PixParo/releases) · [问题反馈](https://github.com/Pluto-hu/PixParo/issues) · [作者博客](https://blog.quantumlsolation.dpdns.org/)
 
 PixParo 将输入图、参考图和多个方法的结果放在同一个视图中，方便同步浏览、局部放大和导出对比图。支持本地目录，也支持通过 NFS 等方式挂载的远程目录。
 

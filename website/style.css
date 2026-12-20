@@ -1880,6 +1880,24 @@ html[lang="en"] .lang-toggle .lang-en {
   color: var(--ink);
 }
 
+.footer-friends {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.footer-friends span {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.footer-friends a:hover {
+  color: var(--ink);
+}
+
 .footer-bottom {
   padding: 20px 0 34px;
   border-top: 1px solid var(--border);
