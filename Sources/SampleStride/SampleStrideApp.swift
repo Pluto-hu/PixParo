@@ -12,7 +12,7 @@ struct SampleStrideApp: App {
         let settingsController = AppSettingsController(updater: nil)
         _settingsController = State(initialValue: settingsController)
 
-        // SampleStride has no update feed yet. Never use the upstream application's updater.
+        // Unconfigured local builds leave update controls disabled.
         guard let feed = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String, !feed.isEmpty else {
             self.updaterController = nil
             return

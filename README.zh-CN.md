@@ -22,7 +22,7 @@ SampleStride 将输入图、参考图和多个方法的结果放在同一个视�
 
 需要 **macOS 14 或更高版本**。从 [GitHub Releases](https://github.com/Pluto-hu/SampleStride/releases) 下载 Universal DMG，打开后将 **SampleStride** 拖入 **应用程序**。ZIP 中包含相同的应用。
 
-当前构建使用 ad-hoc 签名，尚未经过 Apple 公证。首次打开时，macOS 可能需要你手动允许运行。软件内的联网更新尚未配置。
+当前构建使用 ad-hoc 签名，尚未经过 Apple 公证。首次打开时，macOS 可能需要你手动允许运行。0.0.1 尚不支持检查更新；请先手动安装 0.0.2 或更高版本，之后可在应用中检查更新。
 
 ## 快速上手
 

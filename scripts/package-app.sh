@@ -38,12 +38,12 @@ extract_value() {
 }
 
 derive_public_ed_key() {
-  /usr/bin/env swift - "$SPARKLE_PRIVATE_KEY" <<'SWIFT'
+  /usr/bin/env swift - <<'SWIFT'
 import CryptoKit
 import Foundation
 
-guard CommandLine.arguments.count == 2,
-      let privateKeyData = Data(base64Encoded: CommandLine.arguments[1]),
+guard let encodedKey = ProcessInfo.processInfo.environment["SPARKLE_PRIVATE_KEY"],
+      let privateKeyData = Data(base64Encoded: encodedKey),
       let privateKey = try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKeyData)
 else {
     exit(1)
@@ -129,11 +129,12 @@ main() {
   [[ -d "$RESOURCE_BUNDLE_PATH" ]] || fail "Resource bundle not found: ${RESOURCE_BUNDLE_PATH}"
   [[ -f "$APP_VERSION_SOURCE" ]] || fail "Version source file not found: ${APP_VERSION_SOURCE}"
   [[ -f "$ICON_SOURCE" ]] || fail "App icon source not found: ${ICON_SOURCE}"
-  if [[ -n "$SPARKLE_FEED_URL" && -z "$SPARKLE_PUBLIC_ED_KEY" ]]; then
+  if [[ -n "$SPARKLE_FEED_URL" ]]; then
+    [[ -n "$SPARKLE_PUBLIC_ED_KEY" ]] || fail "SPARKLE_PUBLIC_ED_KEY is required when SPARKLE_FEED_URL is set"
     if [[ -n "$SPARKLE_PRIVATE_KEY" ]]; then
-      SPARKLE_PUBLIC_ED_KEY="$(derive_public_ed_key)" || fail "Could not derive SUPublicEDKey from SPARKLE_PRIVATE_KEY"
-    else
-      fail "SPARKLE_PUBLIC_ED_KEY or SPARKLE_PRIVATE_KEY is required when SPARKLE_FEED_URL is set"
+      local derived_public_key
+      derived_public_key="$(derive_public_ed_key)" || fail "Could not derive public key from SPARKLE_PRIVATE_KEY"
+      [[ "$derived_public_key" == "$SPARKLE_PUBLIC_ED_KEY" ]] || fail "Sparkle public and private keys do not match"
     fi
   fi
 

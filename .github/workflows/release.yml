@@ -62,7 +62,24 @@ jobs:
           python3 -m unittest discover -s scripts/tests -v
           bash scripts/verify_comparison_adjustments.sh
       - name: Build universal app and installation packages
-        run: bash scripts/build-release.sh
+        env:
+          SPARKLE_FEED_URL: https://github.com/${{ github.repository }}/releases/latest/download/appcast.xml
+          SPARKLE_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          [[ -n "$SPARKLE_PUBLIC_ED_KEY" && -n "$SPARKLE_PRIVATE_KEY" ]] || { echo 'Configure SPARKLE_PUBLIC_ED_KEY repository variable and SPARKLE_PRIVATE_KEY secret first'; exit 1; }
+          bash scripts/build-release.sh
+      - name: Generate signed update feed
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          RELEASE_LINK: https://github.com/${{ github.repository }}
+          DOWNLOAD_URL_PREFIX: https://github.com/${{ github.repository }}/releases/download/${{ steps.version.outputs.tag }}
+          UPDATE_ARCHIVE: dist/SampleStride-${{ steps.version.outputs.version }}-macOS-universal.zip
+        run: |
+          # A test build uses a non-published URL but never creates a release.
+          [[ -n '${{ steps.version.outputs.tag }}' ]] || export DOWNLOAD_URL_PREFIX="$RELEASE_LINK/releases/download/test-build"
+          bash scripts/generate-appcast.sh
+          python3 -c 'import xml.etree.ElementTree as ET; ET.parse("dist/appcast.xml")'
       - name: Upload installation packages
         uses: actions/upload-artifact@v7
         with:
@@ -74,6 +91,7 @@ jobs:
             dist/SampleStride-${{ steps.version.outputs.version }}-macOS-universal.dmg
             dist/SampleStride-${{ steps.version.outputs.version }}-macOS-universal.zip
             dist/SHA256SUMS.txt
+            dist/appcast.xml
 
   publish:
     needs: build
@@ -130,10 +148,10 @@ jobs:
 
           Open the DMG and drag SampleStride into Applications, or extract the ZIP.
           This build is ad-hoc signed and not notarized by Apple. macOS may require explicit approval before first launch.
-          Verify downloads using SHA256SUMS.txt. In-app automatic updates are not configured for this release.
+          Verify downloads using SHA256SUMS.txt. Update checks are powered by Sparkle.
           NOTES
           fi
-          assets=("SampleStride-$VERSION-macOS-universal.dmg" "SampleStride-$VERSION-macOS-universal.zip" SHA256SUMS.txt)
+          assets=("SampleStride-$VERSION-macOS-universal.dmg" "SampleStride-$VERSION-macOS-universal.zip" SHA256SUMS.txt appcast.xml)
           if draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null)"; then
             [[ "$draft" == true ]] || { echo 'This version is already published; create a new version tag'; exit 1; }
             gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber

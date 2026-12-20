@@ -1,4 +1,4 @@
 enum AppVersion {
-    static let marketingVersion = "0.0.1"
-    static let buildNumber = "1"
+    static let marketingVersion = "0.0.2"
+    static let buildNumber = "2"
 }

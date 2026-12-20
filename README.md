@@ -22,7 +22,7 @@ SampleStride helps you compare input images, reference images and results from m
 
 SampleStride requires **macOS 14 or later**. Download the Universal DMG from [GitHub Releases](https://github.com/Pluto-hu/SampleStride/releases), open it, and drag **SampleStride** into **Applications**. The ZIP contains the same app.
 
-The current build uses ad-hoc signing and is not notarized by Apple. macOS may require you to explicitly allow the app on its first launch. In-app update checks are not configured yet.
+The current build uses ad-hoc signing and is not notarized by Apple. macOS may require you to explicitly allow the app on its first launch. Version 0.0.1 cannot check for updates; install 0.0.2 or later manually to enable update checks.
 
 ## Quick start
 
