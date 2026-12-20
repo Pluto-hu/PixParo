@@ -31,6 +31,7 @@ with open(sys.argv[1], "rb") as file:
     info = plistlib.load(file)
 assert info["CFBundleShortVersionString"] == sys.argv[2]
 assert info["LSMinimumSystemVersion"] == "14.0"
+assert info.get("SUEnableAutomaticChecks") is True
 assert info["UTExportedTypeDeclarations"][0]["UTTypeIdentifier"] == "com.samplestride.session"
 assert {"en", "zh-Hans"} <= set(info["CFBundleLocalizations"])
 CHECK
