@@ -1,3 +1,5 @@
+<img src="website/assets/app-icon.png" alt="PixParo logo" width="96" height="96">
+
 # PixParo
 
 **A native macOS workspace for comparing image datasets and inspecting visual differences.**

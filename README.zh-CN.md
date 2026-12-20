@@ -1,3 +1,5 @@
+<img src="website/assets/app-icon.png" alt="PixParo logo" width="96" height="96">
+
 # PixParo
 
 **一款用于数据集浏览与图像效果对比的原生 macOS 工作台。**
