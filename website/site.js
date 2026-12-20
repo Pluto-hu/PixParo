@@ -39,8 +39,8 @@
     });
 
     document.title = lang === 'en'
-      ? 'PixParo - Compare image results clearly'
-      : 'PixParo - 看见每一处不同';
+      ? 'PixParo - See the difference, side by side.'
+      : 'PixParo - 并排对比，看见每一处不同';
 
     const metaDesc = document.querySelector('meta[name="description"]');
     if (metaDesc) {
@@ -82,7 +82,7 @@
     if (root.dataset.theme === 'light' || root.dataset.theme === 'dark') {
       return root.dataset.theme;
     }
-    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   };
 
   if (themeBtn) {
@@ -227,8 +227,8 @@
         const rect = tiltEl.getBoundingClientRect();
         const px = (event.clientX - rect.left) / rect.width;
         const py = (event.clientY - rect.top) / rect.height;
-        targetRx = (0.5 - py) * 6.5;
-        targetRy = (px - 0.5) * 7.5;
+        targetRx = (0.5 - py) * 3.2;
+        targetRy = (px - 0.5) * 3.8;
         glareX = px * 100;
         glareY = py * 100;
         glareOpacity = 1;
@@ -307,8 +307,8 @@
     const SAMPLE_H = 400;
 
     let zoom = 3;
-    let curX = 0.22;
-    let curY = 0.56;
+    let curX = 0.51;
+    let curY = 0.11;
     let dstX = curX;
     let dstY = curY;
     let animRaf = 0;
@@ -577,5 +577,29 @@
       );
       wfObserver.observe(workflowStage);
     }
+  }
+
+  /* ========================================================================
+     9. Interactive RGB Histogram Source Switcher (Bento Card 2)
+     ======================================================================== */
+  const inspectorDemo = document.querySelector('[data-inspector-demo]');
+
+  if (inspectorDemo) {
+    const buttons = Array.from(inspectorDemo.querySelectorAll('[data-inspector-target]'));
+    const layers = Array.from(inspectorDemo.querySelectorAll('[data-inspector-img]'));
+
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.inspectorTarget;
+        buttons.forEach((item) => {
+          const active = item === btn;
+          item.classList.toggle('is-active', active);
+          item.setAttribute('aria-pressed', String(active));
+        });
+        layers.forEach((img) => {
+          img.classList.toggle('is-active', img.dataset.inspectorImg === target);
+        });
+      });
+    });
   }
 })();

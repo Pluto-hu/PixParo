@@ -14,3 +14,6 @@ __pycache__/
 
 # Local project instructions
 AGENTS.md
+
+# Local raw uncompressed website screenshots
+website/assets/raw/

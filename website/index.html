@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark light">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f8fb" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0b0d11" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
   <meta name="description" content="PixParo 是一款原生 macOS 图像数据集对比工作台。并排查看原图、参考图与多个方法结果，同步缩放、局部放大并导出。">
-  <meta property="og:title" content="PixParo - 原生 macOS 图像数据集对比工作台">
+  <meta property="og:title" content="PixParo - See the difference, side by side.">
   <meta property="og:description" content="将输入图、参考图与多组算法结果放进同一画布，同步缩放、局部放大、直接导出。">
   <meta property="og:type" content="website">
   <meta property="og:image" content="./assets/workspace-preview.jpg">
-  <title>PixParo - 看见每一处不同</title>
+  <title>PixParo - 并排对比，看见每一处不同</title>
   <link rel="icon" type="image/png" href="./assets/app-icon.png">
   <link rel="preload" as="image" href="./assets/workspace-preview.jpg" fetchpriority="high">
   <script>
@@ -149,7 +149,7 @@
       <div class="container hero-grid">
         <div class="hero-copy">
           <p class="eyebrow hero-stagger" style="--stagger: 0" data-zh="原生 macOS 图像对比工作台" data-en="Native macOS comparison workspace">原生 macOS 图像对比工作台</p>
-          <h1 class="hero-title hero-stagger" style="--stagger: 1" data-zh="让多图对比，一眼看清差异。" data-en="Compare image results in one synced view.">让多图对比，一眼看清差异。</h1>
+          <h1 class="hero-title hero-stagger" style="--stagger: 1" data-zh="并排对比，看见每一处不同。" data-en="See the difference, side by side.">并排对比，看见每一处不同。</h1>
           <p class="hero-subtext hero-stagger" style="--stagger: 2" data-zh="将输入图、参考图与多组算法结果放进同一画布，同步缩放、局部放大、直接导出。" data-en="Place inputs, references, and model outputs on one canvas to zoom, magnify, and export in sync.">将输入图、参考图与多组算法结果放进同一画布，同步缩放、局部放大、直接导出。</p>
           <div class="hero-actions hero-stagger" style="--stagger: 3">
             <a class="btn btn-primary magnetic-btn" href="https://github.com/Pluto-hu/PixParo/releases/latest">
@@ -169,7 +169,7 @@
               <div class="app-window-glare" aria-hidden="true"></div>
               <img
                 src="./assets/workspace-preview.jpg"
-                alt="PixParo 原生 macOS 界面：同时对比十组低光照图像增强模型结果、直方图与像素读数"
+                alt="PixParo 原生 macOS 界面：并排对比八组低光照图像增强结果、直方图与像素读数"
                 width="2560"
                 height="1410"
                 decoding="async"
@@ -192,15 +192,15 @@
         <div class="loupe-workspace reveal" data-loupe-stage>
           <div class="loupe-toolbar">
             <div class="loupe-presets" role="group" aria-label="预设细节区域">
-              <button class="preset-chip is-active" type="button" data-preset="basket" data-x="0.22" data-y="0.56" data-zh="车篮网格" data-en="Basket mesh">车篮网格</button>
-              <button class="preset-chip" type="button" data-preset="spokes" data-x="0.61" data-y="0.55" data-zh="前轮辐条" data-en="Wheel spokes">前轮辐条</button>
-              <button class="preset-chip" type="button" data-preset="frame" data-x="0.79" data-y="0.24" data-zh="后排车架" data-en="Rear bikes">后排车架</button>
+              <button class="preset-chip is-active" type="button" data-preset="emblem" data-x="0.51" data-y="0.11" data-zh="墙面圆标" data-en="Wall emblem">墙面圆标</button>
+              <button class="preset-chip" type="button" data-preset="glass" data-x="0.31" data-y="0.28" data-zh="玻璃隔断" data-en="Glass frame">玻璃隔断</button>
+              <button class="preset-chip" type="button" data-preset="hallway" data-x="0.86" data-y="0.52" data-zh="走廊反光" data-en="Hallway floor">走廊反光</button>
             </div>
 
             <div class="loupe-meta-controls">
               <div class="coord-readout" aria-live="off">
                 <span class="coord-label">XY</span>
-                <span class="coord-value" data-coord-display>132, 224</span>
+                <span class="coord-value" data-coord-display>306, 044</span>
               </div>
               <div class="zoom-switcher" role="group" aria-label="放大倍率">
                 <button class="zoom-btn" type="button" data-zoom="2" aria-pressed="false">2×</button>
@@ -213,7 +213,7 @@
           <div class="loupe-grid">
             <figure class="loupe-card">
               <div class="loupe-viewport" data-loupe-panel data-src="./assets/sample-origin.jpg">
-                <img src="./assets/sample-origin.jpg" alt="origin 低光照原始输入图像" width="984" height="656" loading="lazy" decoding="async">
+                <img src="./assets/sample-origin.jpg" alt="origin 低光照走廊原始输入图像" width="600" height="400" loading="lazy" decoding="async">
                 <div class="loupe-reticle" aria-hidden="true"></div>
                 <div class="loupe-lens" aria-hidden="true"></div>
               </div>
@@ -225,36 +225,36 @@
 
             <figure class="loupe-card">
               <div class="loupe-viewport" data-loupe-panel data-src="./assets/sample-gt.jpg">
-                <img src="./assets/sample-gt.jpg" alt="Groundtruth 参考标准图像" width="984" height="656" loading="lazy" decoding="async">
+                <img src="./assets/sample-gt.jpg" alt="Ground Truth 参考标准图像" width="600" height="400" loading="lazy" decoding="async">
                 <div class="loupe-reticle" aria-hidden="true"></div>
                 <div class="loupe-lens" aria-hidden="true"></div>
               </div>
               <figcaption class="loupe-caption">
-                <span class="caption-name">Groundtruth</span>
+                <span class="caption-name">Ground Truth</span>
                 <span class="caption-role" data-zh="参考图" data-en="Reference">参考图</span>
               </figcaption>
             </figure>
 
             <figure class="loupe-card">
-              <div class="loupe-viewport" data-loupe-panel data-src="./assets/sample-retinex.jpg">
-                <img src="./assets/sample-retinex.jpg" alt="Retinexformer 算法输出结果" width="984" height="656" loading="lazy" decoding="async">
+              <div class="loupe-viewport" data-loupe-panel data-src="./assets/sample-method-a.jpg">
+                <img src="./assets/sample-method-a.jpg" alt="Method A 低光照增强输出结果" width="600" height="400" loading="lazy" decoding="async">
                 <div class="loupe-reticle" aria-hidden="true"></div>
                 <div class="loupe-lens" aria-hidden="true"></div>
               </div>
               <figcaption class="loupe-caption">
-                <span class="caption-name">Retinexformer</span>
+                <span class="caption-name">Method A</span>
                 <span class="caption-role" data-zh="对比方法" data-en="Baseline">对比方法</span>
               </figcaption>
             </figure>
 
             <figure class="loupe-card">
-              <div class="loupe-viewport" data-loupe-panel data-src="./assets/sample-pfcnet.jpg">
-                <img src="./assets/sample-pfcnet.jpg" alt="PFCNet 算法输出结果" width="984" height="656" loading="lazy" decoding="async">
+              <div class="loupe-viewport" data-loupe-panel data-src="./assets/sample-method-b.jpg">
+                <img src="./assets/sample-method-b.jpg" alt="Method B 低光照增强输出结果" width="600" height="400" loading="lazy" decoding="async">
                 <div class="loupe-reticle" aria-hidden="true"></div>
                 <div class="loupe-lens" aria-hidden="true"></div>
               </div>
               <figcaption class="loupe-caption">
-                <span class="caption-name">PFCNet</span>
+                <span class="caption-name">Method B</span>
                 <span class="caption-role" data-zh="对比方法" data-en="Candidate">对比方法</span>
               </figcaption>
             </figure>
@@ -282,21 +282,28 @@
               <p data-zh="自由设定行列网格、间距与标题样式。按住 ⌘ 滚动缩放画面，框选单处或多处彩色选区，同步放大于图像下方或角落。" data-en="Customize rows, columns, spacing, and captions. Hold ⌘ to zoom together and place color-coded magnified crops below or in corners.">自由设定行列网格、间距与标题样式。按住 ⌘ 滚动缩放画面，框选单处或多处彩色选区，同步放大于图像下方或角落。</p>
             </div>
             <div class="bento-media">
-              <img src="./assets/ui-grid.jpg" alt="PixParo 多图网格并排对比视图" width="1200" height="914" loading="lazy" decoding="async">
+              <img src="./assets/feature-magnifier.jpg" alt="PixParo 多图同步框选与 4 倍角落局部放大对比效果" width="1440" height="1054" loading="lazy" decoding="async">
             </div>
           </article>
 
-          <!-- Cell 2: Span 5 - Inspector & Adjustments (tinted accent surface) -->
-          <article class="bento-card bento-span-5 bento-accent-card spotlight-card reveal" style="--delay: 80ms">
+          <!-- Cell 2: Span 5 - Inspector & Interactive Histogram Switcher -->
+          <article class="bento-card bento-span-5 bento-accent-card spotlight-card reveal" style="--delay: 80ms" data-inspector-demo>
             <div class="bento-body">
               <div class="bento-icon-wrap" aria-hidden="true">
                 <svg class="icon" width="20" height="20"><use href="#icon-sliders"/></svg>
               </div>
               <h3 data-zh="直方图、像素读数与对比调校" data-en="Histograms, pixel readouts, and adjustments">直方图、像素读数与对比调校</h3>
-              <p data-zh="实时查看 RGB 与亮度直方图，切换 1×1、3×3、5×5 像素采样，非破坏性调节曝光、伽马与色调曲线以检查暗部伪影。" data-en="Inspect RGB and luminance histograms with 1×1 to 5×5 pixel sampling, plus non-destructive exposure, gamma, and tone curve controls.">实时查看 RGB 与亮度直方图，切换 1×1、3×3、5×5 像素采样，非破坏性调节曝光、伽马与色调曲线以检查暗部伪影。</p>
+              <p data-zh="实时查看 RGB 与亮度直方图，切换 1×1、3×3、5×5 像素采样，点击下方来源可直接观察曲线与像素读数变化。" data-en="Inspect RGB and luminance histograms with 1×1 to 5×5 pixel sampling. Toggle sources below to see the curve and readout shift live.">实时查看 RGB 与亮度直方图，切换 1×1、3×3、5×5 像素采样，点击下方来源可直接观察曲线与像素读数变化。</p>
             </div>
-            <div class="bento-inset-media">
-              <img src="./assets/ui-inspector.jpg" alt="PixParo 右侧直方图与比较调整面板" width="1200" height="1242" loading="lazy" decoding="async">
+            <div class="inspector-switch-wrap">
+              <div class="inspector-switcher" role="group" aria-label="切换直方图预览来源">
+                <button class="inspector-btn is-active" type="button" data-inspector-target="method-a" aria-pressed="true" data-zh="增强结果 A" data-en="Method A">增强结果 A</button>
+                <button class="inspector-btn" type="button" data-inspector-target="origin" aria-pressed="false" data-zh="暗部原图 origin" data-en="Dark input">暗部原图 origin</button>
+              </div>
+              <div class="bento-inset-media inspector-stack">
+                <img class="inspector-layer is-active" data-inspector-img="method-a" src="./assets/inspector-method-a.jpg" alt="PixParo 右侧检查器显示 Method A 的 RGB 直方图分布与像素读数" width="1200" height="900" loading="lazy" decoding="async">
+                <img class="inspector-layer" data-inspector-img="origin" src="./assets/inspector-origin.jpg" alt="PixParo 右侧检查器显示低光照原图 origin 的暗部直方图与像素读数" width="1200" height="900" loading="lazy" decoding="async">
+              </div>
             </div>
           </article>
 
@@ -349,20 +356,16 @@
                 <svg class="icon" width="20" height="20"><use href="#icon-export"/></svg>
               </div>
               <h3 data-zh="直接导出论文与汇报级对比图" data-en="Export publication-ready comparison figures">直接导出论文与汇报级对比图</h3>
-              <p data-zh="点击或 ⌘ 框选任意图像，将当前视图或选中项导出为 PNG、TIFF，或透明背景 SVG。SVG 内嵌高保真栅格图并保留可编辑矢量标题。" data-en="Select individual images or the full page to export PNG, TIFF, or transparent SVG with embedded raster images and editable vector labels.">点击或 ⌘ 框选任意图像，将当前视图或选中项导出为 PNG、TIFF，或透明背景 SVG。SVG 内嵌高保真栅格图并保留可编辑矢量标题。</p>
+              <p data-zh="点击或 ⌘ 框选任意图像，将当前比较布局导出为无损 PNG，或将当前排版与选中图片输出为透明背景 SVG，内嵌高保真栅格图并保留可编辑矢量标题。" data-en="Export the current comparison layout as lossless PNG, or select specific images to save a transparent SVG with embedded rasters and editable vector captions.">点击或 ⌘ 框选任意图像，将当前比较布局导出为无损 PNG，或将当前排版与选中图片输出为透明背景 SVG，内嵌高保真栅格图并保留可编辑矢量标题。</p>
             </div>
             <div class="format-rack" aria-label="支持的导出格式">
               <div class="format-tile">
                 <span class="format-ext">PNG</span>
-                <span class="format-desc" data-zh="无损位图，适合文档与网页" data-en="Lossless raster for docs and slides">无损位图，适合文档与网页</span>
-              </div>
-              <div class="format-tile">
-                <span class="format-ext">TIFF</span>
-                <span class="format-desc" data-zh="高质量归档与后期排版" data-en="High-fidelity archival output">高质量归档与后期排版</span>
+                <span class="format-desc" data-zh="当前比较布局无损位图，适合文档与演示汇报" data-en="Lossless comparison layout for docs and slides">当前比较布局无损位图，适合文档与演示汇报</span>
               </div>
               <div class="format-tile format-tile-featured">
                 <span class="format-ext">SVG</span>
-                <span class="format-desc" data-zh="透明底 + 矢量文字，直入论文" data-en="Transparent canvas with vector captions">透明底 + 矢量文字，直入论文</span>
+                <span class="format-desc" data-zh="透明底 + 可编辑矢量文字，支持当前排版或选中图片" data-en="Transparent canvas with vector captions for full page or selection">透明底 + 可编辑矢量文字，支持当前排版或选中图片</span>
               </div>
             </div>
           </article>
@@ -417,26 +420,26 @@
               aria-controls="wf-panel-2"
               data-step-index="2"
             >
-              <span class="workflow-tab-title" data-zh="像素检视与成图导出" data-en="Inspect pixels and export">像素检视与成图导出</span>
-              <span class="workflow-tab-desc" data-zh="借助右侧直方图与比较调整面板排查暗部噪声与色偏，确认后一键导出 PNG、TIFF 或透明背景 SVG。" data-en="Verify shadows and color shifts with histograms and adjustment sliders, then export PNG, TIFF, or transparent SVG.">借助右侧直方图与比较调整面板排查暗部噪声与色偏，确认后一键导出 PNG、TIFF 或透明背景 SVG。</span>
+              <span class="workflow-tab-title" data-zh="多选画面与成图导出" data-en="Select views and export">多选画面与成图导出</span>
+              <span class="workflow-tab-desc" data-zh="通过 ⌘ 点击或框选锁定要保留的结果，直接从顶部菜单导出当前比较布局，或输出带矢量文字的透明背景 SVG。" data-en="Select the exact results you need with ⌘-click or drag, then export the full comparison layout or transparent SVG directly from the toolbar.">通过 ⌘ 点击或框选锁定要保留的结果，直接从顶部菜单导出当前比较布局，或输出带矢量文字的透明背景 SVG。</span>
               <span class="workflow-progress-track" aria-hidden="true"><span class="workflow-progress-fill"></span></span>
             </button>
           </div>
 
           <div class="workflow-preview-frame">
             <div class="workflow-panel is-active" role="tabpanel" id="wf-panel-0" aria-labelledby="wf-tab-0">
-              <img src="./assets/ui-sidebar.jpg" alt="PixParo 左侧栏工作区预设、来源列表与样本浏览器" width="1200" height="1242" loading="lazy" decoding="async">
-              <p class="workflow-caption" data-zh="左侧栏集中管理工作区预设、来源显隐排序与样本快速检索。" data-en="Manage workspace presets, source visibility, ordering, and sample search in one sidebar.">左侧栏集中管理工作区预设、来源显隐排序与样本快速检索。</p>
+              <img src="./assets/workflow-sidebar.jpg" alt="PixParo 左侧栏工作区预设、来源显隐排序与图片匹配设置" width="1440" height="900" loading="lazy" decoding="async">
+              <p class="workflow-caption" data-zh="左侧栏集中管理工作区预设、来源显隐排序与忽略扩展名等匹配选项。" data-en="Manage workspace presets, source visibility, ordering, and extension-free matching in one sidebar.">左侧栏集中管理工作区预设、来源显隐排序与忽略扩展名等匹配选项。</p>
             </div>
 
             <div class="workflow-panel" role="tabpanel" id="wf-panel-1" aria-labelledby="wf-tab-1" hidden>
-              <img src="./assets/ui-grid.jpg" alt="PixParo 主画布多来源同步对比网格" width="1200" height="914" loading="lazy" decoding="async">
-              <p class="workflow-caption" data-zh="主画布按自定义行列同步排布多组方法结果，支持联动缩放与局部放大。" data-en="Synchronized grid canvas aligning every method with linked zoom and local magnification.">主画布按自定义行列同步排布多组方法结果，支持联动缩放与局部放大。</p>
+              <img class="is-center-crop" src="./assets/workflow-magnify.jpg" alt="PixParo 主画布多来源同步对比网格与 4 倍局部放大效果" width="1440" height="803" loading="lazy" decoding="async">
+              <p class="workflow-caption" data-zh="隐藏侧栏专注画布，在多组结果上同步框选并放大 4 倍细节。" data-en="Hide sidebars to focus on the canvas and compare synchronized 4x magnified crops across every method.">隐藏侧栏专注画布，在多组结果上同步框选并放大 4 倍细节。</p>
             </div>
 
             <div class="workflow-panel" role="tabpanel" id="wf-panel-2" aria-labelledby="wf-tab-2" hidden>
-              <img src="./assets/ui-inspector.jpg" alt="PixParo 右侧直方图、像素采样与曝光对比调整面板" width="1200" height="1242" loading="lazy" decoding="async">
-              <p class="workflow-caption" data-zh="右侧检查器提供 RGB 直方图、像素采样、非破坏性曝光调校与元数据查看。" data-en="Right inspector showing RGB histograms, pixel sampling, exposure sliders, and file metadata.">右侧检查器提供 RGB 直方图、像素采样、非破坏性曝光调校与元数据查看。</p>
+              <img src="./assets/workflow-export.jpg" alt="PixParo 顶部导出菜单与蓝色多选图片状态，支持导出当前排版或选中图片为 SVG" width="1440" height="900" loading="lazy" decoding="async">
+              <p class="workflow-caption" data-zh="框选目标图片后一键导出比较布局、当前排版 SVG 或仅导出选中图片。" data-en="Select target panels and export the layout, current page SVG, or only selected images in one click.">框选目标图片后一键导出比较布局、当前排版 SVG 或仅导出选中图片。</p>
             </div>
           </div>
         </div>
