@@ -37,22 +37,6 @@ extract_value() {
   perl -ne "if (/${key} = \"([^\"]+)\"/) { print \$1; exit }" "$APP_VERSION_SOURCE"
 }
 
-derive_public_ed_key() {
-  /usr/bin/env swift - <<'SWIFT'
-import CryptoKit
-import Foundation
-
-guard let encodedKey = ProcessInfo.processInfo.environment["SPARKLE_PRIVATE_KEY"],
-      let privateKeyData = Data(base64Encoded: encodedKey),
-      let privateKey = try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKeyData)
-else {
-    exit(1)
-}
-
-print(privateKey.publicKey.rawRepresentation.base64EncodedString())
-SWIFT
-}
-
 write_info_plist() {
   # Preserve document type declarations and all other canonical app metadata.
   python3 - "$ROOT_DIR/Sources/$APP_NAME/Info.plist" "$PLIST_PATH" "$1" "$2" "$SPARKLE_FEED_URL" "$SPARKLE_PUBLIC_ED_KEY" "$RESOURCE_BUNDLE_PATH" <<'PLIST'
@@ -132,9 +116,9 @@ main() {
   if [[ -n "$SPARKLE_FEED_URL" ]]; then
     [[ -n "$SPARKLE_PUBLIC_ED_KEY" ]] || fail "SPARKLE_PUBLIC_ED_KEY is required when SPARKLE_FEED_URL is set"
     if [[ -n "$SPARKLE_PRIVATE_KEY" ]]; then
-      local derived_public_key
-      derived_public_key="$(derive_public_ed_key)" || fail "Could not derive public key from SPARKLE_PRIVATE_KEY"
-      [[ "$derived_public_key" == "$SPARKLE_PUBLIC_ED_KEY" ]] || fail "Sparkle public and private keys do not match"
+      SPARKLE_PUBLIC_ED_KEY="$(bash "$ROOT_DIR/scripts/validate-sparkle-keys.sh")" || fail "Sparkle key validation failed"
+    else
+      SPARKLE_PUBLIC_ED_KEY="$(printf '%s' "$SPARKLE_PUBLIC_ED_KEY" | tr -d '[:space:]')"
     fi
   fi
 

@@ -68,6 +68,7 @@ jobs:
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: |
           [[ -n "$SPARKLE_PUBLIC_ED_KEY" && -n "$SPARKLE_PRIVATE_KEY" ]] || { echo 'Configure SPARKLE_PUBLIC_ED_KEY repository variable and SPARKLE_PRIVATE_KEY secret first'; exit 1; }
+          bash scripts/validate-sparkle-keys.sh > /dev/null
           bash scripts/build-release.sh
       - name: Generate signed update feed
         env:
