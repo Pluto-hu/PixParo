@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0b0d11" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+  <meta name="description" content="PixParo 是一款原生 macOS 图像数据集对比工作台。并排查看原图、参考图与多个方法结果，同步缩放、局部放大并导出。">
+  <meta property="og:title" content="PixParo - 原生 macOS 图像数据集对比工作台">
+  <meta property="og:description" content="将输入图、参考图与多组算法结果放进同一画布，同步缩放、局部放大、直接导出。">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="./assets/workspace-preview.jpg">
+  <title>PixParo - 看见每一处不同</title>
+  <link rel="icon" type="image/png" href="./assets/app-icon.png">
+  <link rel="preload" as="image" href="./assets/workspace-preview.jpg" fetchpriority="high">
+  <script>
+    (() => {
+      try {
+        const stored = localStorage.getItem('pixparo-theme');
+        if (stored === 'light' || stored === 'dark') {
+          document.documentElement.dataset.theme = stored;
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./site.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main" data-zh="跳转到主要内容" data-en="Skip to main content">跳转到主要内容</a>
+  <div class="grain-layer" aria-hidden="true"></div>
+  <div class="nav-sentinel" aria-hidden="true"></div>
+
+  <!-- Uniform stroke-width icon definitions (Tabler / Phosphor geometric style, 100% offline-safe) -->
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="icon-github" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M12 1.27a11 11 0 0 0-3.48 21.46c.55.09.73-.24.73-.53v-1.85c-3.03.66-3.67-1.45-3.67-1.45-.5-1.25-1.21-1.59-1.21-1.59-.99-.67.07-.66.07-.66 1.09.08 1.67 1.12 1.67 1.12.97 1.66 2.54 1.18 3.16.9.1-.7.38-1.18.69-1.45-2.42-.27-4.96-1.21-4.96-5.38 0-1.19.42-2.16 1.12-2.92-.11-.28-.49-1.39.1-2.89 0 0 .92-.29 3 1.12a10.4 10.4 0 0 1 5.46 0c2.08-1.41 3-1.12 3-1.12.59 1.5.22 2.61.11 2.89.7.76 1.12 1.73 1.12 2.92 0 4.18-2.55 5.11-4.98 5.37.39.34.74 1.01.74 2.04v3.02c0 .29.19.63.74.52A11 11 0 0 0 12 1.27Z"/>
+      </symbol>
+      <symbol id="icon-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 4v11"/>
+        <path d="m7.5 11.5 4.5 4.5 4.5-4.5"/>
+        <path d="M5 19h14"/>
+      </symbol>
+      <symbol id="icon-arrow-up-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M7 17 17 7"/>
+        <path d="M8 7h9v9"/>
+      </symbol>
+      <symbol id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="4"/>
+        <path d="M12 2.5v2.2M12 19.3v2.2M4.93 4.93l1.56 1.56M17.51 17.51l1.56 1.56M2.5 12h2.2M19.3 12h2.2M4.93 19.07l1.56-1.56M17.51 6.49l1.56-1.56"/>
+      </symbol>
+      <symbol id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.4 14.5A8.5 8.5 0 0 1 9.5 3.6a8.5 8.5 0 1 0 10.9 10.9Z"/>
+      </symbol>
+      <symbol id="icon-loupe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="10.5" cy="10.5" r="6.5"/>
+        <path d="m20 20-4.4-4.4"/>
+        <path d="M10.5 7.5v6M7.5 10.5h6"/>
+      </symbol>
+      <symbol id="icon-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/>
+        <rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>
+        <rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/>
+        <rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>
+      </symbol>
+      <symbol id="icon-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 6h7M15 6h5M4 12h3M11 12h9M4 18h11M19 18h1"/>
+        <circle cx="13" cy="6" r="2"/>
+        <circle cx="9" cy="12" r="2"/>
+        <circle cx="17" cy="18" r="2"/>
+      </symbol>
+      <symbol id="icon-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.5 7.5a2 2 0 0 1 2-2h4.2l2 2.2h6.8a2 2 0 0 1 2 2v7.3a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9.5Z"/>
+      </symbol>
+      <symbol id="icon-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m12 3.5 8.5 4.8L12 13.1 3.5 8.3 12 3.5Z"/>
+        <path d="m3.5 12.2 8.5 4.8 8.5-4.8"/>
+        <path d="m3.5 16.1 8.5 4.8 8.5-4.8"/>
+      </symbol>
+      <symbol id="icon-export" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 15V4"/>
+        <path d="m7.5 8.5 4.5-4.5 4.5 4.5"/>
+        <path d="M4.5 14.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/>
+      </symbol>
+      <symbol id="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+        <path d="M4 7h16M4 12h16M4 17h16"/>
+      </symbol>
+      <symbol id="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+        <path d="M6 6l12 12M18 6 6 18"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <header class="site-header" id="top">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="PixParo 首页">
+        <img class="brand-icon" src="./assets/app-icon.png" alt="PixParo 应用图标" width="32" height="32">
+        <span class="brand-name">PixParo</span>
+      </a>
+
+      <nav class="main-nav" aria-label="主导航">
+        <a href="#interactive" data-zh="同步放大" data-en="Live Loupe">同步放大</a>
+        <a href="#features" data-zh="核心能力" data-en="Features">核心能力</a>
+        <a href="#workflow" data-zh="工作流" data-en="Workflow">工作流</a>
+        <a href="#download" data-zh="下载" data-en="Download">下载</a>
+      </nav>
+
+      <div class="header-controls">
+        <button class="icon-btn lang-toggle" type="button" aria-label="Switch to English" aria-pressed="false">
+          <span class="lang-zh">中</span>
+          <span class="lang-sep" aria-hidden="true">/</span>
+          <span class="lang-en">EN</span>
+        </button>
+
+        <button class="icon-btn theme-toggle" type="button" aria-label="切换深浅色主题">
+          <svg class="icon icon-sun" width="17" height="17" aria-hidden="true"><use href="#icon-sun"/></svg>
+          <svg class="icon icon-moon" width="17" height="17" aria-hidden="true"><use href="#icon-moon"/></svg>
+        </button>
+
+        <a class="header-github" href="https://github.com/Pluto-hu/PixParo" target="_blank" rel="noopener noreferrer">
+          <svg class="icon" width="17" height="17" aria-hidden="true"><use href="#icon-github"/></svg>
+          <span>GitHub</span>
+        </a>
+
+        <button class="icon-btn mobile-menu-btn" type="button" aria-label="打开导航菜单" aria-expanded="false" aria-controls="mobile-drawer">
+          <svg class="icon icon-open" width="18" height="18" aria-hidden="true"><use href="#icon-menu"/></svg>
+          <svg class="icon icon-close" width="18" height="18" aria-hidden="true"><use href="#icon-close"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="mobile-drawer" id="mobile-drawer" hidden>
+      <nav class="mobile-nav" aria-label="移动端导航">
+        <a href="#interactive" data-zh="同步放大" data-en="Live Loupe">同步放大</a>
+        <a href="#features" data-zh="核心能力" data-en="Features">核心能力</a>
+        <a href="#workflow" data-zh="工作流" data-en="Workflow">工作流</a>
+        <a href="#download" data-zh="下载" data-en="Download">下载</a>
+        <a href="https://github.com/Pluto-hu/PixParo" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Section 1: Asymmetric Split Hero (Eyebrow 1 of 2) -->
+    <section class="hero">
+      <div class="hero-ambient" aria-hidden="true"></div>
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow hero-stagger" style="--stagger: 0" data-zh="原生 macOS 图像对比工作台" data-en="Native macOS comparison workspace">原生 macOS 图像对比工作台</p>
+          <h1 class="hero-title hero-stagger" style="--stagger: 1" data-zh="让多图对比，一眼看清差异。" data-en="Compare image results in one synced view.">让多图对比，一眼看清差异。</h1>
+          <p class="hero-subtext hero-stagger" style="--stagger: 2" data-zh="将输入图、参考图与多组算法结果放进同一画布，同步缩放、局部放大、直接导出。" data-en="Place inputs, references, and model outputs on one canvas to zoom, magnify, and export in sync.">将输入图、参考图与多组算法结果放进同一画布，同步缩放、局部放大、直接导出。</p>
+          <div class="hero-actions hero-stagger" style="--stagger: 3">
+            <a class="btn btn-primary magnetic-btn" href="https://github.com/Pluto-hu/PixParo/releases/latest">
+              <svg class="icon" width="17" height="17" aria-hidden="true"><use href="#icon-download"/></svg>
+              <span data-zh="下载 macOS 版" data-en="Download for macOS">下载 macOS 版</span>
+            </a>
+            <a class="btn btn-secondary" href="https://github.com/Pluto-hu/PixParo" target="_blank" rel="noopener noreferrer">
+              <span data-zh="查看源码" data-en="View on GitHub">查看源码</span>
+              <svg class="icon" width="16" height="16" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg>
+            </a>
+          </div>
+        </div>
+
+        <div class="hero-stage hero-stagger" style="--stagger: 4">
+          <div class="app-window-tilt" data-tilt>
+            <div class="app-window">
+              <div class="app-window-glare" aria-hidden="true"></div>
+              <img
+                src="./assets/workspace-preview.jpg"
+                alt="PixParo 原生 macOS 界面：同时对比十组低光照图像增强模型结果、直方图与像素读数"
+                width="2560"
+                height="1410"
+                decoding="async"
+                fetchpriority="high"
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Full-Width Interactive Synchronized Loupe Playground -->
+    <section class="section playground-section" id="interactive" aria-labelledby="playground-title">
+      <div class="container">
+        <div class="section-header reveal">
+          <h2 class="section-title" id="playground-title" data-zh="移动鼠标，实时体验同步放大。" data-en="Move across any image to inspect in sync.">移动鼠标，实时体验同步放大。</h2>
+          <p class="section-lead" data-zh="下面四幅画面来自真实低光照增强评测集。悬停或点击预设区域，在多组结果之间实时对照细节。" data-en="These four frames come from a real low-light enhancement benchmark. Hover or pick a region to inspect pixel detail across methods.">下面四幅画面来自真实低光照增强评测集。悬停或点击预设区域，在多组结果之间实时对照细节。</p>
+        </div>
+
+        <div class="loupe-workspace reveal" data-loupe-stage>
+          <div class="loupe-toolbar">
+            <div class="loupe-presets" role="group" aria-label="预设细节区域">
+              <button class="preset-chip is-active" type="button" data-preset="basket" data-x="0.22" data-y="0.56" data-zh="车篮网格" data-en="Basket mesh">车篮网格</button>
+              <button class="preset-chip" type="button" data-preset="spokes" data-x="0.61" data-y="0.55" data-zh="前轮辐条" data-en="Wheel spokes">前轮辐条</button>
+              <button class="preset-chip" type="button" data-preset="frame" data-x="0.79" data-y="0.24" data-zh="后排车架" data-en="Rear bikes">后排车架</button>
+            </div>
+
+            <div class="loupe-meta-controls">
+              <div class="coord-readout" aria-live="off">
+                <span class="coord-label">XY</span>
+                <span class="coord-value" data-coord-display>132, 224</span>
+              </div>
+              <div class="zoom-switcher" role="group" aria-label="放大倍率">
+                <button class="zoom-btn" type="button" data-zoom="2" aria-pressed="false">2×</button>
+                <button class="zoom-btn is-active" type="button" data-zoom="3" aria-pressed="true">3×</button>
+                <button class="zoom-btn" type="button" data-zoom="4.5" aria-pressed="false">4.5×</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="loupe-grid">
+            <figure class="loupe-card">
+              <div class="loupe-viewport" data-loupe-panel data-src="./assets/sample-origin.jpg">
+                <img src="./assets/sample-origin.jpg" alt="origin 低光照原始输入图像" width="984" height="656" loading="lazy" decoding="async">
+                <div class="loupe-reticle" aria-hidden="true"></div>
+                <div class="loupe-lens" aria-hidden="true"></div>
+              </div>
+              <figcaption class="loupe-caption">
+                <span class="caption-name">origin</span>
+                <span class="caption-role" data-zh="原始输入" data-en="Input">原始输入</span>
+              </figcaption>
+            </figure>
+
+            <figure class="loupe-card">
+              <div class="loupe-viewport" data-loupe-panel data-src="./assets/sample-gt.jpg">
+                <img src="./assets/sample-gt.jpg" alt="Groundtruth 参考标准图像" width="984" height="656" loading="lazy" decoding="async">
+                <div class="loupe-reticle" aria-hidden="true"></div>
+                <div class="loupe-lens" aria-hidden="true"></div>
+              </div>
+              <figcaption class="loupe-caption">
+                <span class="caption-name">Groundtruth</span>
+                <span class="caption-role" data-zh="参考图" data-en="Reference">参考图</span>
+              </figcaption>
+            </figure>
+
+            <figure class="loupe-card">
+              <div class="loupe-viewport" data-loupe-panel data-src="./assets/sample-retinex.jpg">
+                <img src="./assets/sample-retinex.jpg" alt="Retinexformer 算法输出结果" width="984" height="656" loading="lazy" decoding="async">
+                <div class="loupe-reticle" aria-hidden="true"></div>
+                <div class="loupe-lens" aria-hidden="true"></div>
+              </div>
+              <figcaption class="loupe-caption">
+                <span class="caption-name">Retinexformer</span>
+                <span class="caption-role" data-zh="对比方法" data-en="Baseline">对比方法</span>
+              </figcaption>
+            </figure>
+
+            <figure class="loupe-card">
+              <div class="loupe-viewport" data-loupe-panel data-src="./assets/sample-pfcnet.jpg">
+                <img src="./assets/sample-pfcnet.jpg" alt="PFCNet 算法输出结果" width="984" height="656" loading="lazy" decoding="async">
+                <div class="loupe-reticle" aria-hidden="true"></div>
+                <div class="loupe-lens" aria-hidden="true"></div>
+              </div>
+              <figcaption class="loupe-caption">
+                <span class="caption-name">PFCNet</span>
+                <span class="caption-role" data-zh="对比方法" data-en="Candidate">对比方法</span>
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Asymmetric Bento Capability Grid (5 exact cells, varied visuals) -->
+    <section class="section features-section" id="features" aria-labelledby="features-title">
+      <div class="container">
+        <div class="section-header reveal">
+          <h2 class="section-title" id="features-title" data-zh="把繁琐对比流程，收敛到一屏之内。" data-en="Built for fast, repeatable visual evaluation.">把繁琐对比流程，收敛到一屏之内。</h2>
+          <p class="section-lead" data-zh="从本地实验目录到 NFS 远程存储，从同步局部放大到矢量文字导出，每个工具都直接服务于真实图像分析。" data-en="From local runs to NFS mounts, from synced magnification to transparent SVG export, every control serves real visual analysis.">从本地实验目录到 NFS 远程存储，从同步局部放大到矢量文字导出，每个工具都直接服务于真实图像分析。</p>
+        </div>
+
+        <div class="bento-grid">
+          <!-- Cell 1: Span 7 - Synchronized Grid & Multi-Region Magnification -->
+          <article class="bento-card bento-span-7 bento-media-card spotlight-card reveal" style="--delay: 0ms">
+            <div class="bento-body">
+              <div class="bento-icon-wrap" aria-hidden="true">
+                <svg class="icon" width="20" height="20"><use href="#icon-grid"/></svg>
+              </div>
+              <h3 data-zh="多图联动浏览与多选区放大" data-en="Synchronized grid and multi-region loupes">多图联动浏览与多选区放大</h3>
+              <p data-zh="自由设定行列网格、间距与标题样式。按住 ⌘ 滚动缩放画面，框选单处或多处彩色选区，同步放大于图像下方或角落。" data-en="Customize rows, columns, spacing, and captions. Hold ⌘ to zoom together and place color-coded magnified crops below or in corners.">自由设定行列网格、间距与标题样式。按住 ⌘ 滚动缩放画面，框选单处或多处彩色选区，同步放大于图像下方或角落。</p>
+            </div>
+            <div class="bento-media">
+              <img src="./assets/ui-grid.jpg" alt="PixParo 多图网格并排对比视图" width="1200" height="914" loading="lazy" decoding="async">
+            </div>
+          </article>
+
+          <!-- Cell 2: Span 5 - Inspector & Adjustments (tinted accent surface) -->
+          <article class="bento-card bento-span-5 bento-accent-card spotlight-card reveal" style="--delay: 80ms">
+            <div class="bento-body">
+              <div class="bento-icon-wrap" aria-hidden="true">
+                <svg class="icon" width="20" height="20"><use href="#icon-sliders"/></svg>
+              </div>
+              <h3 data-zh="直方图、像素读数与对比调校" data-en="Histograms, pixel readouts, and adjustments">直方图、像素读数与对比调校</h3>
+              <p data-zh="实时查看 RGB 与亮度直方图，切换 1×1、3×3、5×5 像素采样，非破坏性调节曝光、伽马与色调曲线以检查暗部伪影。" data-en="Inspect RGB and luminance histograms with 1×1 to 5×5 pixel sampling, plus non-destructive exposure, gamma, and tone curve controls.">实时查看 RGB 与亮度直方图，切换 1×1、3×3、5×5 像素采样，非破坏性调节曝光、伽马与色调曲线以检查暗部伪影。</p>
+            </div>
+            <div class="bento-inset-media">
+              <img src="./assets/ui-inspector.jpg" alt="PixParo 右侧直方图与比较调整面板" width="1200" height="1242" loading="lazy" decoding="async">
+            </div>
+          </article>
+
+          <!-- Cell 3: Span 5 - Presets & .pixparo Sessions -->
+          <article class="bento-card bento-span-5 bento-shortcuts-card spotlight-card reveal" style="--delay: 120ms">
+            <div class="bento-body">
+              <div class="bento-icon-wrap" aria-hidden="true">
+                <svg class="icon" width="20" height="20"><use href="#icon-layers"/></svg>
+              </div>
+              <h3 data-zh="工作区预设与会话文件" data-en="Workspace presets and session files">工作区预设与会话文件</h3>
+              <p data-zh="保存目录路径、显示顺序、别名、当前样本与全部排版参数。启动自动恢复上次状态，也可保存 .pixparo 会话随时复用。" data-en="Store folder paths, ordering, aliases, sample position, and layout settings without duplicating images. Reopen .pixparo sessions anytime.">保存目录路径、显示顺序、别名、当前样本与全部排版参数。启动自动恢复上次状态，也可保存 .pixparo 会话随时复用。</p>
+            </div>
+            <div class="shortcut-cluster" aria-label="常用快捷键示例">
+              <div class="shortcut-row">
+                <div class="keycap-group"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>S</kbd></div>
+                <span data-zh="保存 .pixparo 会话" data-en="Save .pixparo session">保存 .pixparo 会话</span>
+              </div>
+              <div class="shortcut-row">
+                <div class="keycap-group"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>O</kbd></div>
+                <span data-zh="打开已保存会话" data-en="Open saved session">打开已保存会话</span>
+              </div>
+              <div class="shortcut-row">
+                <div class="keycap-group"><kbd>⌘</kbd><kbd data-zh="滚轮" data-en="Scroll">滚轮</kbd></div>
+                <span data-zh="同步缩放画面或排版" data-en="Zoom images or layout">同步缩放画面或排版</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Cell 4: Span 7 - Local & NFS Remote Datasets -->
+          <article class="bento-card bento-span-7 bento-tree-card spotlight-card reveal" style="--delay: 180ms">
+            <div class="bento-body">
+              <div class="bento-icon-wrap" aria-hidden="true">
+                <svg class="icon" width="20" height="20"><use href="#icon-folder"/></svg>
+              </div>
+              <h3 data-zh="本地与 NFS 远程目录，零改动接入" data-en="Local and NFS datasets with zero restructuring">本地与 NFS 远程目录，零改动接入</h3>
+              <p data-zh="索引文件名与解码图片分离处理，按当前页逐张加载并智能预读相邻样本。支持交集、并集及忽略扩展名匹配，绝不修改原始图像。" data-en="Separates filename indexing from pixel decoding, caches decoded frames, and preloads neighbors over NFS without modifying source files.">索引文件名与解码图片分离处理，按当前页逐张加载并智能预读相邻样本。支持交集、并集及忽略扩展名匹配，绝不修改原始图像。</p>
+            </div>
+            <div class="folder-diagram" aria-label="典型实验目录结构示例">
+              <div class="folder-line folder-root"><span>experiment/</span><span class="folder-meta" data-zh="自动发现子目录" data-en="Auto-discovered">自动发现子目录</span></div>
+              <div class="folder-line folder-child"><span>├── Input/scene01/001.jpg</span><span class="folder-badge" data-zh="忽略扩展名" data-en="Ignore ext">忽略扩展名</span></div>
+              <div class="folder-line folder-child"><span>├── GT/scene01/001.png</span><span class="folder-badge" data-zh="参考源" data-en="Reference">参考源</span></div>
+              <div class="folder-line folder-child"><span>└── Ours/scene01/001.png</span><span class="folder-badge" data-zh="按需缓存" data-en="On-demand cache">按需缓存</span></div>
+            </div>
+          </article>
+
+          <!-- Cell 5: Span 12 - Publication-Ready Export -->
+          <article class="bento-card bento-span-12 bento-export-card spotlight-card reveal" style="--delay: 220ms">
+            <div class="bento-export-copy">
+              <div class="bento-icon-wrap" aria-hidden="true">
+                <svg class="icon" width="20" height="20"><use href="#icon-export"/></svg>
+              </div>
+              <h3 data-zh="直接导出论文与汇报级对比图" data-en="Export publication-ready comparison figures">直接导出论文与汇报级对比图</h3>
+              <p data-zh="点击或 ⌘ 框选任意图像，将当前视图或选中项导出为 PNG、TIFF，或透明背景 SVG。SVG 内嵌高保真栅格图并保留可编辑矢量标题。" data-en="Select individual images or the full page to export PNG, TIFF, or transparent SVG with embedded raster images and editable vector labels.">点击或 ⌘ 框选任意图像，将当前视图或选中项导出为 PNG、TIFF，或透明背景 SVG。SVG 内嵌高保真栅格图并保留可编辑矢量标题。</p>
+            </div>
+            <div class="format-rack" aria-label="支持的导出格式">
+              <div class="format-tile">
+                <span class="format-ext">PNG</span>
+                <span class="format-desc" data-zh="无损位图，适合文档与网页" data-en="Lossless raster for docs and slides">无损位图，适合文档与网页</span>
+              </div>
+              <div class="format-tile">
+                <span class="format-ext">TIFF</span>
+                <span class="format-desc" data-zh="高质量归档与后期排版" data-en="High-fidelity archival output">高质量归档与后期排版</span>
+              </div>
+              <div class="format-tile format-tile-featured">
+                <span class="format-ext">SVG</span>
+                <span class="format-desc" data-zh="透明底 + 矢量文字，直入论文" data-en="Transparent canvas with vector captions">透明底 + 矢量文字，直入论文</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Interactive Workflow Stage (Horizontal Tabbed Stepper) -->
+    <section class="section workflow-section" id="workflow" aria-labelledby="workflow-title">
+      <div class="container">
+        <div class="section-header reveal">
+          <h2 class="section-title" id="workflow-title" data-zh="从打开目录到成图导出，三步衔接。" data-en="From raw folders to final figures in three moves.">从打开目录到成图导出，三步衔接。</h2>
+          <p class="section-lead" data-zh="保持你现有的实验目录结构不变，用原生 macOS 交互把注意力留给图像本身。" data-en="Keep your existing experiment folders intact and keep your focus on the pixels.">保持你现有的实验目录结构不变，用原生 macOS 交互把注意力留给图像本身。</p>
+        </div>
+
+        <div class="workflow-stage reveal" data-workflow-stage>
+          <div class="workflow-tabs" role="tablist" aria-label="工作流步骤">
+            <button
+              class="workflow-tab is-active"
+              type="button"
+              role="tab"
+              id="wf-tab-0"
+              aria-selected="true"
+              aria-controls="wf-panel-0"
+              data-step-index="0"
+            >
+              <span class="workflow-tab-title" data-zh="导入并组织来源" data-en="Open and organize sources">导入并组织来源</span>
+              <span class="workflow-tab-desc" data-zh="自动扫描父目录下的算法子文件夹，或在侧栏树中手动勾选。自由拖拽排序、临时隐藏来源并设置显示别名。" data-en="Auto-discover immediate subfolders or browse directories in the sidebar. Reorder, toggle visibility, and set display aliases.">自动扫描父目录下的算法子文件夹，或在侧栏树中手动勾选。自由拖拽排序、临时隐藏来源并设置显示别名。</span>
+              <span class="workflow-progress-track" aria-hidden="true"><span class="workflow-progress-fill"></span></span>
+            </button>
+
+            <button
+              class="workflow-tab"
+              type="button"
+              role="tab"
+              id="wf-tab-1"
+              aria-selected="false"
+              aria-controls="wf-panel-1"
+              data-step-index="1"
+            >
+              <span class="workflow-tab-title" data-zh="同步浏览与局部放大" data-en="Browse and magnify in sync">同步浏览与局部放大</span>
+              <span class="workflow-tab-desc" data-zh="按相对路径自动匹配样本，支持交集、并集或忽略扩展名。框选多处关键区域，在所有算法结果间对照细节。" data-en="Match samples by relative path with intersection, union, or extension-free modes. Drag color-coded regions to compare fine crops.">按相对路径自动匹配样本，支持交集、并集或忽略扩展名。框选多处关键区域，在所有算法结果间对照细节。</span>
+              <span class="workflow-progress-track" aria-hidden="true"><span class="workflow-progress-fill"></span></span>
+            </button>
+
+            <button
+              class="workflow-tab"
+              type="button"
+              role="tab"
+              id="wf-tab-2"
+              aria-selected="false"
+              aria-controls="wf-panel-2"
+              data-step-index="2"
+            >
+              <span class="workflow-tab-title" data-zh="像素检视与成图导出" data-en="Inspect pixels and export">像素检视与成图导出</span>
+              <span class="workflow-tab-desc" data-zh="借助右侧直方图与比较调整面板排查暗部噪声与色偏，确认后一键导出 PNG、TIFF 或透明背景 SVG。" data-en="Verify shadows and color shifts with histograms and adjustment sliders, then export PNG, TIFF, or transparent SVG.">借助右侧直方图与比较调整面板排查暗部噪声与色偏，确认后一键导出 PNG、TIFF 或透明背景 SVG。</span>
+              <span class="workflow-progress-track" aria-hidden="true"><span class="workflow-progress-fill"></span></span>
+            </button>
+          </div>
+
+          <div class="workflow-preview-frame">
+            <div class="workflow-panel is-active" role="tabpanel" id="wf-panel-0" aria-labelledby="wf-tab-0">
+              <img src="./assets/ui-sidebar.jpg" alt="PixParo 左侧栏工作区预设、来源列表与样本浏览器" width="1200" height="1242" loading="lazy" decoding="async">
+              <p class="workflow-caption" data-zh="左侧栏集中管理工作区预设、来源显隐排序与样本快速检索。" data-en="Manage workspace presets, source visibility, ordering, and sample search in one sidebar.">左侧栏集中管理工作区预设、来源显隐排序与样本快速检索。</p>
+            </div>
+
+            <div class="workflow-panel" role="tabpanel" id="wf-panel-1" aria-labelledby="wf-tab-1" hidden>
+              <img src="./assets/ui-grid.jpg" alt="PixParo 主画布多来源同步对比网格" width="1200" height="914" loading="lazy" decoding="async">
+              <p class="workflow-caption" data-zh="主画布按自定义行列同步排布多组方法结果，支持联动缩放与局部放大。" data-en="Synchronized grid canvas aligning every method with linked zoom and local magnification.">主画布按自定义行列同步排布多组方法结果，支持联动缩放与局部放大。</p>
+            </div>
+
+            <div class="workflow-panel" role="tabpanel" id="wf-panel-2" aria-labelledby="wf-tab-2" hidden>
+              <img src="./assets/ui-inspector.jpg" alt="PixParo 右侧直方图、像素采样与曝光对比调整面板" width="1200" height="1242" loading="lazy" decoding="async">
+              <p class="workflow-caption" data-zh="右侧检查器提供 RGB 直方图、像素采样、非破坏性曝光调校与元数据查看。" data-en="Right inspector showing RGB histograms, pixel sampling, exposure sliders, and file metadata.">右侧检查器提供 RGB 直方图、像素采样、非破坏性曝光调校与元数据查看。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: Download Stage (Eyebrow 2 of 2) -->
+    <section class="section download-section" id="download" aria-labelledby="download-title">
+      <div class="container">
+        <div class="download-card spotlight-card reveal">
+          <div class="download-emblem" aria-hidden="true">
+            <span class="orbit-ring orbit-outer"></span>
+            <span class="orbit-ring orbit-inner"></span>
+            <img src="./assets/app-icon.png" alt="" width="112" height="112" loading="lazy" decoding="async">
+          </div>
+
+          <p class="eyebrow" data-zh="开源免费 · macOS 14+" data-en="Open source · macOS 14+">开源免费 · macOS 14+</p>
+          <h2 class="download-title" id="download-title" data-zh="准备好开始下一次图像对比了吗？" data-en="Ready for a closer look?">准备好开始下一次图像对比了吗？</h2>
+          <p class="download-lead" data-zh="原生 Swift 与 macOS 图像框架构建，提供 Apple Silicon 与 Intel 通用安装包，支持深浅色与中英文界面。" data-en="Built with native Swift and macOS imaging frameworks. Universal build for Apple silicon and Intel with Light, Dark, Chinese, and English support.">原生 Swift 与 macOS 图像框架构建，提供 Apple Silicon 与 Intel 通用安装包，支持深浅色与中英文界面。</p>
+
+          <div class="download-actions">
+            <a class="btn btn-primary btn-lg magnetic-btn" href="https://github.com/Pluto-hu/PixParo/releases/latest">
+              <svg class="icon" width="18" height="18" aria-hidden="true"><use href="#icon-download"/></svg>
+              <span data-zh="下载 macOS 版" data-en="Download for macOS">下载 macOS 版</span>
+            </a>
+          </div>
+
+          <div class="download-links">
+            <a href="https://github.com/Pluto-hu/PixParo/releases" target="_blank" rel="noopener noreferrer" data-zh="全部发布版本" data-en="All releases">全部发布版本</a>
+            <a href="https://github.com/Pluto-hu/PixParo#quick-start" target="_blank" rel="noopener noreferrer" data-zh="快速上手指南" data-en="Quick start guide">快速上手指南</a>
+            <a href="https://github.com/Pluto-hu/PixParo/issues" target="_blank" rel="noopener noreferrer" data-zh="反馈建议" data-en="Report an issue">反馈建议</a>
+          </div>
+
+          <p class="download-note" data-zh="提示：当前发布包采用 ad-hoc 签名，尚未经过 Apple 公证。首次打开若遇系统拦截，请在「系统设置 > 隐私与安全性」中允许运行。" data-en="Note: Current builds are ad-hoc signed and not notarized by Apple. On first launch, macOS may ask you to allow the app in System Settings > Privacy & Security.">提示：当前发布包采用 ad-hoc 签名，尚未经过 Apple 公证。首次打开若遇系统拦截，请在「系统设置 > 隐私与安全性」中允许运行。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-top">
+      <div class="footer-brand-block">
+        <a class="brand" href="#top">
+          <img class="brand-icon" src="./assets/app-icon.png" alt="PixParo 应用图标" width="28" height="28">
+          <span class="brand-name">PixParo</span>
+        </a>
+        <p data-zh="专为图像数据集浏览与效果对比打造的原生 macOS 工作台。" data-en="A native macOS workspace for comparing image datasets side by side.">专为图像数据集浏览与效果对比打造的原生 macOS 工作台。</p>
+      </div>
+
+      <nav class="footer-nav" aria-label="页脚链接">
+        <a href="https://github.com/Pluto-hu/PixParo" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/Pluto-hu/PixParo/releases" target="_blank" rel="noopener noreferrer" data-zh="版本发布" data-en="Releases">版本发布</a>
+        <a href="https://github.com/Pluto-hu/PixParo#quick-start" target="_blank" rel="noopener noreferrer" data-zh="使用文档" data-en="Documentation">使用文档</a>
+        <a href="https://github.com/Pluto-hu/PixParo/issues" target="_blank" rel="noopener noreferrer" data-zh="问题反馈" data-en="Issues">问题反馈</a>
+      </nav>
+    </div>
+
+    <div class="container footer-bottom">
+      <span>© PixParo</span>
+      <span data-zh="基于 RawComp 构建，工作流参考 MulimgViewer" data-en="Built on RawComp, workflow inspired by MulimgViewer">基于 RawComp 构建，工作流参考 MulimgViewer</span>
+    </div>
+  </footer>
+</body>
+</html>

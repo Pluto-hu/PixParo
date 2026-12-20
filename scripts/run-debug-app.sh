@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Build SampleStride and launch as a real .app bundle (fixes missing CFBundleIdentifier in Xcode console).
+# Build PixParo and launch as a real .app bundle (fixes missing CFBundleIdentifier in Xcode console).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APP_NAME="SampleStride"
+APP_NAME="PixParo"
 APP="$ROOT/dist/${APP_NAME}-Debug.app"
 BIN="$ROOT/.build/debug/${APP_NAME}"
-PLIST_SRC="$ROOT/Sources/SampleStride/Info.plist"
+PLIST_SRC="$ROOT/Sources/PixParo/Info.plist"
 
 cd "$ROOT"
 swift build -c debug
@@ -37,7 +37,7 @@ fi
 codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 
-if [[ "${SAMPLESTRIDE_BUILD_ONLY:-0}" == "1" ]]; then
+if [[ "${PIXPARO_BUILD_ONLY:-0}" == "1" ]]; then
   echo "Built $APP"
 else
   echo "Launching $APP"

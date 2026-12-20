@@ -14,7 +14,7 @@ class ReleaseVersionTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        self.sources = self.root / "Sources/SampleStride"
+        self.sources = self.root / "Sources/PixParo"
         self.sources.mkdir(parents=True)
         self.write_version()
 

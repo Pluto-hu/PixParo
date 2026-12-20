@@ -4,20 +4,20 @@
 import PackageDescription
 
 let package = Package(
-    name: "SampleStride",
+    name: "PixParo",
     defaultLocalization: "en",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "SampleStride", targets: ["SampleStride"])
+        .executable(name: "PixParo", targets: ["PixParo"])
     ],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", from: "2.9.1")
     ],
     targets: [
         .executableTarget(
-            name: "SampleStride",
+            name: "PixParo",
             dependencies: [
                 .product(name: "Sparkle", package: "Sparkle")
             ],
@@ -36,13 +36,13 @@ let package = Package(
                     "-Xlinker", "-sectcreate",
                     "-Xlinker", "__TEXT",
                     "-Xlinker", "__info_plist",
-                    "-Xlinker", "Sources/SampleStride/Info.plist",
+                    "-Xlinker", "Sources/PixParo/Info.plist",
                 ], .when(platforms: [.macOS]))
             ]
         ),
         .testTarget(
-            name: "SampleStrideTests",
-            dependencies: ["SampleStride"]
+            name: "PixParoTests",
+            dependencies: ["PixParo"]
         ),
     ],
     swiftLanguageModes: [.v6]

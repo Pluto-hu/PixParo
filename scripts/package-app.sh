@@ -3,8 +3,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-APP_NAME="${APP_NAME:-SampleStride}"
-APP_VERSION_SOURCE="${APP_VERSION_SOURCE:-$ROOT_DIR/Sources/SampleStride/AppVersion.swift}"
+APP_NAME="${APP_NAME:-PixParo}"
+APP_VERSION_SOURCE="${APP_VERSION_SOURCE:-$ROOT_DIR/Sources/PixParo/AppVersion.swift}"
 OUTPUT_DIR="${OUTPUT_DIR:-$ROOT_DIR/dist}"
 SPARKLE_FEED_URL="${SPARKLE_FEED_URL:-}"
 SPARKLE_PUBLIC_ED_KEY="${SPARKLE_PUBLIC_ED_KEY:-}"
@@ -18,10 +18,10 @@ EXECUTABLE_PATH="${EXECUTABLE_PATH:?Set EXECUTABLE_PATH to the built executable}
 RESOURCE_BUNDLE_PATH="${RESOURCE_BUNDLE_PATH:?Set RESOURCE_BUNDLE_PATH to the SwiftPM resource bundle}"
 SPARKLE_FRAMEWORK_PATH="${SPARKLE_FRAMEWORK_PATH:?Set SPARKLE_FRAMEWORK_PATH to the universal Sparkle.framework}"
 PLIST_PATH="$CONTENTS_DIR/Info.plist"
-ICON_SOURCE="$ROOT_DIR/Sources/$APP_NAME/Resources/SampleStrideIcon.png"
-ICON_TARGET="$RESOURCES_DIR/SampleStrideIcon.png"
-ICONSET_DIR="$OUTPUT_DIR/SampleStride.iconset"
-ICNS_PATH="$RESOURCES_DIR/SampleStride.icns"
+ICON_SOURCE="$ROOT_DIR/Sources/$APP_NAME/Resources/PixParoIcon.png"
+ICON_TARGET="$RESOURCES_DIR/PixParoIcon.png"
+ICONSET_DIR="$OUTPUT_DIR/PixParo.iconset"
+ICNS_PATH="$RESOURCES_DIR/PixParo.icns"
 
 fail() {
   printf 'error: %s\n' "$1" >&2
@@ -50,7 +50,7 @@ with open(source, "rb") as file:
 # Advertise the canonical identifiers from the source localization directories.
 locales = {p.stem.lower(): p.stem for p in (Path(source).parent / "Resources").glob("*.lproj")}
 info.update(CFBundleShortVersionString=version, CFBundleVersion=build,
-            CFBundleIconFile="SampleStride", CFBundleIconName="SampleStride", NSHighResolutionCapable=True,
+            CFBundleIconFile="PixParo", CFBundleIconName="PixParo", NSHighResolutionCapable=True,
             NSPrincipalClass="NSApplication",
             CFBundleLocalizations=sorted(locales.get(p.stem.lower(), p.stem) for p in Path(resources).glob("*.lproj")))
 if feed:
@@ -82,9 +82,9 @@ create_icns() {
 
   # macOS 26 uses the layered Icon Composer rendition; older macOS uses the ICNS above.
   local compiled_icons
-  compiled_icons="$(mktemp -d "${TMPDIR:-/tmp}/samplestride-icons.XXXXXX")"
-  if ! xcrun actool "$ROOT_DIR/Icon/SampleStride.icon" --compile "$compiled_icons" \
-      --app-icon SampleStride --platform macosx --target-device mac \
+  compiled_icons="$(mktemp -d "${TMPDIR:-/tmp}/pixparo-icons.XXXXXX")"
+  if ! xcrun actool "$ROOT_DIR/Icon/PixParo.icon" --compile "$compiled_icons" \
+      --app-icon PixParo --platform macosx --target-device mac \
       --minimum-deployment-target 14.0 --output-format human-readable-text --errors --warnings \
       --output-partial-info-plist "$compiled_icons/partial.plist"; then
     rm -rf "$compiled_icons"

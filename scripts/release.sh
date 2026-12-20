@@ -3,8 +3,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION_SOURCE_FILE="$ROOT_DIR/Sources/SampleStride/AppVersion.swift"
-VERSION_PLIST_FILE="$ROOT_DIR/Sources/SampleStride/Info.plist"
+VERSION_SOURCE_FILE="$ROOT_DIR/Sources/PixParo/AppVersion.swift"
+VERSION_PLIST_FILE="$ROOT_DIR/Sources/PixParo/Info.plist"
 RELEASE_WORKFLOW_NAME="Release"
 RELEASE_WORKFLOW_PATH=".github/workflows/release.yml"
 WORKFLOW_ACTIVATION_POLL_ATTEMPTS=30

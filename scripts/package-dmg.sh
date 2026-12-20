@@ -4,8 +4,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUTPUT_DIR="${OUTPUT_DIR:-$ROOT_DIR/dist}"
-APP_NAME="${APP_NAME:-SampleStride}"
-APP_VERSION_SOURCE="${APP_VERSION_SOURCE:-$ROOT_DIR/Sources/SampleStride/AppVersion.swift}"
+APP_NAME="${APP_NAME:-PixParo}"
+APP_VERSION_SOURCE="${APP_VERSION_SOURCE:-$ROOT_DIR/Sources/PixParo/AppVersion.swift}"
 APP_DIR="$OUTPUT_DIR/${APP_NAME}.app"
 STAGING_DIR="$OUTPUT_DIR/dmg-root"
 

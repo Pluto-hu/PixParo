@@ -11,7 +11,7 @@ APPCAST_PATH="${APPCAST_PATH:-$DIST_DIR/appcast.xml}"
 GENERATE_APPCAST="${GENERATE_APPCAST:-$ROOT_DIR/.build/artifacts/sparkle/Sparkle/bin/generate_appcast}"
 [[ -x "$GENERATE_APPCAST" ]] || { echo 'error: Sparkle generate_appcast tool not found' >&2; exit 1; }
 [[ -f "$UPDATE_ARCHIVE" ]] || { echo 'error: update archive not found' >&2; exit 1; }
-STAGING="$(mktemp -d "${TMPDIR:-/tmp}/samplestride-appcast.XXXXXX")"
+STAGING="$(mktemp -d "${TMPDIR:-/tmp}/pixparo-appcast.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT
 cp "$UPDATE_ARCHIVE" "$STAGING/"
 # Preserve old entries; do not silently discard history on a network/server error.

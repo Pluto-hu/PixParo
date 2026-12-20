@@ -10,7 +10,7 @@ SEMVER = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
 
 
 def read_version(root=ROOT, tag=None):
-    source = (root / "Sources/SampleStride/AppVersion.swift").read_text()
+    source = (root / "Sources/PixParo/AppVersion.swift").read_text()
     def value(name):
         match = re.search(r'static let ' + name + r' = "([^"\n]+)"', source)
         if not match:
@@ -19,7 +19,7 @@ def read_version(root=ROOT, tag=None):
     version, build = value("marketingVersion"), value("buildNumber")
     if not re.fullmatch(SEMVER, version) or not re.fullmatch(r"[1-9][0-9]*", build):
         raise ValueError("Version must be x.y.z and build number must be a positive integer")
-    with (root / "Sources/SampleStride/Info.plist").open("rb") as file:
+    with (root / "Sources/PixParo/Info.plist").open("rb") as file:
         info = plistlib.load(file)
     if info.get("CFBundleShortVersionString") != version or info.get("CFBundleVersion") != build:
         raise ValueError("AppVersion.swift and Info.plist versions differ")
