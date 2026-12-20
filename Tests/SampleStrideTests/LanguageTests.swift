@@ -82,3 +82,23 @@ import Testing
     #expect(L10n.string("workspace.preset.rename", language: .chinese) == "重命名")
     #expect(L10n.string("workspace.preset.rename", language: .english) == "Rename")
 }
+
+@Test func packagedLocalizationLoadsFromAppResourcesWithoutBuildDirectoryFallback() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("SampleStride-L10n-\(UUID().uuidString).app")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let contents = root.appendingPathComponent("Contents")
+    let resources = contents.appendingPathComponent("Resources")
+    try FileManager.default.createDirectory(at: resources, withIntermediateDirectories: true)
+    let info: [String: Any] = ["CFBundleIdentifier": "com.samplestride.localization-test", "CFBundlePackageType": "APPL"]
+    try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+        .write(to: contents.appendingPathComponent("Info.plist"))
+    try FileManager.default.copyItem(at: Bundle.module.bundleURL, to: resources.appendingPathComponent("SampleStride_SampleStride.bundle"))
+    let app = try #require(Bundle(url: root))
+    var usedFallback = false
+    let found = L10n.packagedResources(in: app) { usedFallback = true; return .main }
+    #expect(!usedFallback)
+    #expect(found.bundleURL.lastPathComponent == "SampleStride_SampleStride.bundle")
+    let chinesePath = try #require(found.path(forResource: "zh-hans", ofType: "lproj"))
+    let chinese = try #require(Bundle(path: chinesePath))
+    #expect(chinese.localizedString(forKey: "inspector.title", value: nil, table: "Localizable") == "检查器")
+}

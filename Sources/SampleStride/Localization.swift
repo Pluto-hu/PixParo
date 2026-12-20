@@ -36,18 +36,28 @@ enum L10n {
 
     private static var bundle: Bundle { resourceBundle(for: selectedLanguage) }
 
+    static func packagedResources(in mainBundle: Bundle, fallback: () -> Bundle) -> Bundle {
+        if let resources = mainBundle.resourceURL?.appendingPathComponent("SampleStride_SampleStride.bundle"),
+           let bundle = Bundle(url: resources) {
+            return bundle
+        }
+        return fallback()
+    }
+
+    private static let resources = packagedResources(in: .main) { .module }
+
     private static func resourceBundle(for language: AppLanguage) -> Bundle {
         let identifier: String?
         if language == .system {
             // Read the system preference, independent of this app's AppleLanguages override.
             let preferences = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?["AppleLanguages"] as? [String] ?? Locale.preferredLanguages
-            identifier = Bundle.preferredLocalizations(from: Bundle.module.localizations, forPreferences: preferences).first
+            identifier = Bundle.preferredLocalizations(from: resources.localizations, forPreferences: preferences).first
         } else { identifier = language.resourceLocalizationIdentifier }
         // SwiftPM normalizes zh-Hans.lproj to zh-hans.lproj in the built bundle.
         guard let identifier,
-              let path = Bundle.module.path(forResource: identifier, ofType: "lproj")
-                ?? Bundle.module.path(forResource: identifier.lowercased(), ofType: "lproj"),
-              let bundle = Bundle(path: path) else { return .module }
+              let path = resources.path(forResource: identifier, ofType: "lproj")
+                ?? resources.path(forResource: identifier.lowercased(), ofType: "lproj"),
+              let bundle = Bundle(path: path) else { return resources }
         return bundle
     }
 
