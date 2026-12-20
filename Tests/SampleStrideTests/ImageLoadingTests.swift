@@ -184,18 +184,23 @@ private actor TestImageReader {
 
 @Test func cancelledGateWaitersReleaseTheirPlaceAndErrorsReleasePermits() async throws {
     let gate = ImageLoadGate(limit: 1)
-    let reader = TestImageReader()
-    await reader.setDelay(.milliseconds(100))
-    let first = Task { try await gate.run(priority: .foreground) { try await reader.read(URL(fileURLWithPath: "/tmp/first.png")) } }
-    for _ in 0..<100 {
-        if await reader.reads > 0 { break }
+    let blockingReader = LoadingTestGate(blocked: ["first"])
+    let first = Task { try await gate.run(priority: .foreground) { try await blockingReader.wait("first") } }
+    defer { Task { await blockingReader.releaseAll() } }
+    for _ in 0..<1000 {
+        if await !blockingReader.started.isEmpty { break }
         try await Task.sleep(for: .milliseconds(2))
+    }
+    guard await !blockingReader.started.isEmpty else {
+        Issue.record("First operation did not acquire the gate")
+        return
     }
     let cancelled = Task { try await gate.run(priority: .prefetch) { 99 } }
     try await Task.sleep(for: .milliseconds(5))
     cancelled.cancel()
     do { _ = try await cancelled.value; Issue.record("Cancelled gate waiter must throw") } catch {}
-    _ = try await first.value
+    await blockingReader.release("first")
+    try await first.value
     do {
         let _: Int = try await gate.run(priority: .foreground) { throw CocoaError(.fileReadNoSuchFile) }
         Issue.record("Operation must throw")
