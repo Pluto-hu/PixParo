@@ -19,7 +19,7 @@ PixParo helps you compare input images, reference images and results from multip
 - **Flexible presentation** — arrange images in a custom grid, adjust spacing and captions, reorder or temporarily hide sources, and give sources display aliases.
 - **Local magnification** — select one or more regions and compare enlarged crops across linked images.
 - **Presets and sessions** — save a workspace with its folders and settings, reopen it from the sidebar, and restore the last workspace on launch.
-- **Export** — save the current view as PNG or TIFF, or export the current page or selected images as a transparent SVG with embedded raster images and vector captions.
+- **Export** — save the current view as PNG, or export the current page or selected images as a transparent SVG with embedded raster images and vector captions.
 - **Native macOS experience** — light and dark appearance, English and Simplified Chinese, and a Universal build for Apple silicon and Intel.
 
 ## Install

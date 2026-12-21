@@ -125,14 +125,14 @@ jobs:
           - 自动发现来源目录，或通过侧栏目录树手动添加、移除和管理来源；支持别名、显隐和拖动排序。
           - 按样本匹配多个来源，支持交集、并集、忽略扩展名及自定义网格排版。
           - 联动浏览和缩放，多选区局部放大，以及图像调整、直方图和元数据查看。
-          - 保存工作区预设、恢复上次状态，导出 PNG、TIFF 和透明背景 SVG。
+          - 保存工作区预设、恢复上次状态，导出 PNG 和透明背景 SVG。
           - 支持本地及 NFS 等挂载目录，按需加载图片并预读相邻样本。
           - 支持简体中文和英文，以及浅色、深色和跟随系统外观。
 
           ### Highlights
           - Discover or manually select image sources, reorder or hide them, and set display aliases.
           - Match samples across sources, arrange comparisons in configurable grids, and synchronize image navigation and zoom.
-          - Inspect multiple magnified regions, adjust images, view histograms and metadata, and export PNG, TIFF or transparent SVG.
+          - Inspect multiple magnified regions, adjust images, view histograms and metadata, and export PNG or transparent SVG.
           - Save workspace presets and restore the last session; load remote datasets incrementally with image caching and prefetching.
           - English and Simplified Chinese, with light, dark and system appearance.
 
