@@ -139,6 +139,7 @@ main() {
   install_name_tool -add_rpath "@executable_path/../Frameworks" "$MACOS_DIR/$APP_NAME"
   ditto "$RESOURCE_BUNDLE_PATH" "$RESOURCES_DIR/$(basename "$RESOURCE_BUNDLE_PATH")"
   ditto "$ICON_SOURCE" "$ICON_TARGET"
+  cp "$ROOT_DIR/LICENSE" "$RESOURCES_DIR/LICENSE"
   copy_sparkle_framework
   create_icns
   write_info_plist "$marketing_version" "$build_number"

@@ -87,6 +87,10 @@ The release build produces `dist/PixParo.app`, a DMG, a ZIP and `SHA256SUMS.txt`
 
 Found a problem or have a suggestion? Please [open an issue](https://github.com/Pluto-hu/PixParo/issues). Pull requests are welcome; please describe the changes and how you tested them.
 
+## License
+
+PixParo is licensed under the [MIT License](LICENSE). It includes code from [RawComp](https://github.com/franklioxygen/raw-comp), copyright © 2026 Peifan Li, also licensed under MIT.
+
 ## Acknowledgements
 
 PixParo is based on [RawComp](https://github.com/franklioxygen/raw-comp). Its dataset workflow draws inspiration from [MulimgViewer](https://github.com/nachifur/MulimgViewer). The application is implemented in Swift using macOS-native image frameworks.

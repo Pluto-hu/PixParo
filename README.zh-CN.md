@@ -87,6 +87,10 @@ bash scripts/build-release.sh
 
 遇到问题或有功能建议，欢迎[提交 Issue](https://github.com/Pluto-hu/PixParo/issues)。也欢迎提交 Pull Request，请说明修改内容及测试方式。
 
+## 开源许可证
+
+PixParo 采用 [MIT 许可证](LICENSE)。项目包含来自 [RawComp](https://github.com/franklioxygen/raw-comp) 的代码，其版权归 Peifan Li 所有（© 2026），同样采用 MIT 许可证。
+
 ## 致谢
 
 PixParo 基于 [RawComp](https://github.com/franklioxygen/raw-comp) 开发，数据集工作流参考了 [MulimgViewer](https://github.com/nachifur/MulimgViewer)。项目使用 Swift 和 macOS 原生图像框架实现。
