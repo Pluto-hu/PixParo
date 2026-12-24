@@ -6,7 +6,13 @@
 
 <p align="center"><strong>A native macOS workspace for comparing image datasets and inspecting visual differences.</strong></p>
 
-<p align="center"><a href="README.zh-CN.md">简体中文</a> · <a href="https://pluto-hu.github.io/PixParo/">Website</a> · <a href="https://github.com/Pluto-hu/PixParo/releases">Downloads</a> · <a href="https://github.com/Pluto-hu/PixParo/issues">Issues</a> · <a href="https://blog.quantumlsolation.dpdns.org/">Blog</a></p>
+<p align="center">
+  <a href="README.zh-CN.md"><img src="https://img.shields.io/badge/Language-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-blue?style=flat-square" alt="简体中文"></a>
+  <a href="https://pluto-hu.github.io/PixParo/"><img src="https://img.shields.io/badge/PixParo-Website-2ea44f?style=flat-square" alt="Website"></a>
+  <a href="https://github.com/Pluto-hu/PixParo/releases"><img src="https://img.shields.io/badge/GitHub-Downloads-e67e22?style=flat-square&amp;logo=github&amp;logoColor=white" alt="Downloads"></a>
+  <a href="https://github.com/Pluto-hu/PixParo/issues"><img src="https://img.shields.io/badge/GitHub-Issues-blue?style=flat-square&amp;logo=github&amp;logoColor=white" alt="Issues"></a>
+  <a href="https://blog.quantumlsolation.dpdns.org/"><img src="https://img.shields.io/badge/Author-Blog-8250df?style=flat-square" alt="Blog"></a>
+</p>
 
 PixParo helps you compare input images, reference images and results from multiple methods in one synchronized view. It is designed for datasets stored locally or on mounted remote filesystems such as NFS.
 

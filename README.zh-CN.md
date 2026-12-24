@@ -6,7 +6,13 @@
 
 <p align="center"><strong>一款用于数据集浏览与图像效果对比的原生 macOS 工作台。</strong></p>
 
-<p align="center"><a href="README.md">English</a> · <a href="https://pluto-hu.github.io/PixParo/">官网</a> · <a href="https://github.com/Pluto-hu/PixParo/releases">下载安装</a> · <a href="https://github.com/Pluto-hu/PixParo/issues">问题反馈</a> · <a href="https://blog.quantumlsolation.dpdns.org/">作者博客</a></p>
+<p align="center">
+  <a href="README.md"><img src="https://img.shields.io/badge/Language-English-blue?style=flat-square" alt="English"></a>
+  <a href="https://pluto-hu.github.io/PixParo/"><img src="https://img.shields.io/badge/PixParo-%E5%AE%98%E7%BD%91-2ea44f?style=flat-square" alt="官网"></a>
+  <a href="https://github.com/Pluto-hu/PixParo/releases"><img src="https://img.shields.io/badge/GitHub-%E4%B8%8B%E8%BD%BD%E5%AE%89%E8%A3%85-e67e22?style=flat-square&amp;logo=github&amp;logoColor=white" alt="下载安装"></a>
+  <a href="https://github.com/Pluto-hu/PixParo/issues"><img src="https://img.shields.io/badge/GitHub-%E9%97%AE%E9%A2%98%E5%8F%8D%E9%A6%88-blue?style=flat-square&amp;logo=github&amp;logoColor=white" alt="问题反馈"></a>
+  <a href="https://blog.quantumlsolation.dpdns.org/"><img src="https://img.shields.io/badge/%E4%BD%9C%E8%80%85-%E5%8D%9A%E5%AE%A2-8250df?style=flat-square" alt="作者博客"></a>
+</p>
 
 PixParo 将输入图、参考图和多个方法的结果放在同一个视图中，方便同步浏览、局部放大和导出对比图。支持本地目录，也支持通过 NFS 等方式挂载的远程目录。
 
